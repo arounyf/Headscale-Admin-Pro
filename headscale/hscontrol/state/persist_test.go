@@ -905,6 +905,7 @@ func TestCreateUserAdminFieldsRollBack(t *testing.T) {
 		"SELECT COUNT(*) FROM users WHERE name = ?", "doomed-user",
 	).Scan(&count).Error)
 	require.Zero(t, count, "a failed panel-column write must roll the user row back")
+}
 
 // TestSetNodeExpiryRejectsUnencodableExpiry proves an admin cannot store a key
 // expiry that every map carrying the node would fail to encode.

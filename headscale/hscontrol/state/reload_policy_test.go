@@ -50,7 +50,7 @@ func TestReloadPolicyRebuildsPeerMapOnChangeOnly(t *testing.T) {
 		_, err := s.SetPolicy([]byte(pol))
 		require.NoError(t, err)
 
-		_, err = s.SetPolicyInDB(pol)
+		err = s.SetPolicyInStore(pol)
 		require.NoError(t, err)
 
 		cs, err := s.ReloadPolicy()
@@ -74,7 +74,7 @@ func TestReloadPolicyRebuildsPeerMapOnChangeOnly(t *testing.T) {
 	require.Equal(t, 1, peers())
 
 	// A reload that finds a policy the manager has not seen yet.
-	_, err = s.SetPolicyInDB(denyAll)
+	err = s.SetPolicyInStore(denyAll)
 	require.NoError(t, err)
 
 	_, err = s.ReloadPolicy()
