@@ -17,6 +17,14 @@ import (
 // buildPeerMapPairScan is [PolicyManager.BuildPeerMap] as it was before the
 // global-filter path stopped evaluating every matcher for every pair. It is
 // kept as the reference the indexed build must reproduce exactly.
+//
+// It carries the fork's route-scope gating (routesInScope), which upstream's
+// copy of this reference does not have: a peer's advertised routes only feed
+// the other node's matchers when both author routes into the same scope.
+// Without it the reference models upstream visibility and the scan diverges
+// from BuildPeerMap on every policy where two users advertise overlapping
+// prefixes — see the fork patch "policy: keep a foreign scope's routes out of
+// peer visibility".
 func buildPeerMapPairScan(pm *PolicyManager, nodes views.Slice[types.NodeView]) map[types.NodeID][]types.NodeID {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
@@ -67,10 +75,10 @@ func buildPeerMapPairScan(pm *PolicyManager, nodes views.Slice[types.NodeView]) 
 			matchersJ, hasFilterJ := nodeMatchers[nodeJ.ID()]
 			riJ := routeInfo[nodeJ.ID()]
 
-			if hasFilterI && nodeI.CanAccessWithRoutes(matchersI, nodeJ, riI.subnet, riJ.subnet, riJ.isExit) ||
-				hasFilterJ && nodeJ.CanAccessWithRoutes(matchersJ, nodeI, riJ.subnet, riI.subnet, riI.isExit) ||
-				hasFilterI && nodeJ.CanAccessWithRoutes(matchersI, nodeI, riJ.subnet, riI.subnet, riI.isExit) ||
-				hasFilterJ && nodeI.CanAccessWithRoutes(matchersJ, nodeJ, riI.subnet, riJ.subnet, riJ.isExit) {
+			if hasFilterI && nodeI.CanAccessWithRoutes(matchersI, nodeJ, riI.subnet, routesInScope(nodeI, nodeJ, riJ.subnet), riJ.isExit) ||
+				hasFilterJ && nodeJ.CanAccessWithRoutes(matchersJ, nodeI, riJ.subnet, routesInScope(nodeJ, nodeI, riI.subnet), riI.isExit) ||
+				hasFilterI && nodeJ.CanAccessWithRoutes(matchersI, nodeI, routesInScope(nodeI, nodeJ, riJ.subnet), riI.subnet, riI.isExit) ||
+				hasFilterJ && nodeI.CanAccessWithRoutes(matchersJ, nodeJ, routesInScope(nodeJ, nodeI, riI.subnet), riJ.subnet, riJ.isExit) {
 				ret[nodeI.ID()] = append(ret[nodeI.ID()], nodeJ.ID())
 				ret[nodeJ.ID()] = append(ret[nodeJ.ID()], nodeI.ID())
 			}
