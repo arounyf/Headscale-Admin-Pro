@@ -23,7 +23,7 @@ import (
 // on the environment rather than on the merge.
 func TestGetDERPMap_BothURLAndPath(t *testing.T) {
 	urlMap := &tailcfg.DERPMap{
-		Regions: map[int]*tailcfg.DERPRegion{
+		Regions: map[tailcfg.DERPRegionID]*tailcfg.DERPRegion{
 			1: {
 				RegionID:   1,
 				RegionCode: "nyc",
