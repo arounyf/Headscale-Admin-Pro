@@ -1,28 +1,28 @@
-
 # 介绍
 [![GitHub repo size](https://img.shields.io/github/repo-size/arounyf/Headscale-Admin-Pro)](https://github.com/arounyf/headscale-Admin)
 [![Docker Image Size](https://img.shields.io/docker/image-size/runyf/hs-admin)](https://hub.docker.com/r/runyf/hs-admin)
 [![docker pulls](https://img.shields.io/docker/pulls/runyf/hs-admin.svg?color=brightgreen)](https://hub.docker.com/r/runyf/hs-admin)
 [![platform](https://img.shields.io/badge/platform-linux%2Famd64-brightgreen)](https://hub.docker.com/r/runyf/hs-admin/tags)
 
-## v5.8：前后端分离架构（2026-11-28）
+Headscale-Admin-Pro 是给 headscale 用的网页管理面板。用户、节点、路由、ACL、
+预授权密钥和日志都能在页面上处理，镜像里直接带 headscale，一个容器就能跑起来。
 
-1、**前后端分离**：前端是 Vue 3 + Element Plus 单页应用（源码在 [`frontend/`](frontend/)），
-   面板 API 整体并入 headscale 进程，容器里只跑 `headscale serve` 一个进程
-2、**全新控制台**：实时 DERP 流量曲线、用户情况汇总、用户分析（节点 / 流量 / 登录次数）
-3、**中英文切换 + 夜间模式**：偏好保存在浏览器本地，登录页也可以切换
-4、**安全加固**：登录验证码增加形变、噪点和位移滤镜；面板操作日志覆盖各场景
-5、容器内置 headscale、流量监测和在线配置，无需额外安装插件
+2026-11-28 发布了 v5.8。这个版本把前后端分开了：前端换成 Vue 3 + Element Plus，
+面板后端并进 headscale 进程，容器里现在只有 `headscale serve` 一个进程，8080
+既是控制面也是管理后台。界面重新做了一版，加了实时 DERP 流量、用户分析、中英文
+切换和夜间模式；登录验证码也加了点干扰，没那么好认了。
 
-官方qq群： 892467054
+官方 QQ 群：892467054
+
 # 时间线
-2024年6月开始接触 headscale   
-2024年9月8日 headscale-Admin 首个版本正式发布   
-2025年3月26日 Headscale-Admin-Pro 基于python重构新版本正式发布   
-2026年11月28日 Headscale-Admin-Pro 前后端分离架构版本正式发布（Vue 3 前端 + headscale 内置面板后端） 
+2024 年 6 月开始接触 headscale   
+2024 年 9 月 8 日 headscale-Admin 首个版本发布   
+2025 年 3 月 26 日 Headscale-Admin-Pro 基于 Python 重构的版本发布   
+2026 年 11 月 28 日 Headscale-Admin-Pro 前后端分离版本发布（Vue 3 前端 + headscale 内置面板后端）
 
 
-# 使用docker部署
+# 部署
+
 ```shell
 mkdir ~/hs-admin
 cd ~/hs-admin
@@ -30,73 +30,67 @@ wget https://raw.githubusercontent.com/arounyf/Headscale-Admin-Pro/refs/heads/ma
 docker-compose up -d
 ```
 
-   
-1、访问 `http://ip:8080`，首次在「注册账号」页注册用户名为 **admin** 的账号，
-   即成为系统管理员（其余注册用户都是普通用户）
+1. 浏览器打开 `http://ip:8080`，第一次先在「注册账号」注册一个用户名为 **admin**
+   的账号，这个账号就是管理员，后面注册的都是普通用户。
 
-   前端页面在容器的 `/var/lib/headscale/web`（宿主机 `~/hs-admin/data/web`）。
-   升级时清空 `/app` 不会丢；首次部署如果该目录为空，需要把发布包里的 `web/`
-   放进去，否则 8080 只有接口没有界面。
+   前端文件放在容器的 `/var/lib/headscale/web`，宿主机上是 `~/hs-admin/data/web`。
+   升级时清空 `/app` 不会动这里。如果这个目录是空的，把发布包里的 `web/` 放进去，
+   不然 8080 只有接口、没有页面。
 
-2、进入后台「设置」，修改 **server url**、网卡名等，修改之后点击保存；
-   改 DNS 后点「重启 headscale」生效
+2. 进「设置」改 server url、网卡这些，改完不用点保存，失焦就自动存了；DNS 改完
+   要点右边的「重启 headscale」才生效。
 
-   server url 是**客户端连接 headscale 的地址**，要填客户端访问得到的地址，例如
-   `http://192.168.1.10:8080`（局域网直连）或 `https://hs.example.com`（配好反向代理后）。
-   出厂值 `http://<你的域名>:8080` 只是占位符：**不改的话，「指令」页给出的第一条命令
-   `tailscale up --login-server=...` 会在客户端上解析失败**（报的是域名解析不了，
-   不会指向这个设置项，容易卡在这一步）。
+   server url 填客户端能访问到的地址，比如局域网用 `http://192.168.1.10:8080`，
+   配了反向代理就用 `https://hs.example.com`。出厂值 `http://<你的域名>:8080`
+   只是占位，不改的话「指令」页里那条 `tailscale up --login-server=...` 在客户端
+   会解析失败，报的是域名找不到，不太容易联想到是这个设置。
 
-   它就是配置文件 `~/hs-admin/config/config.yaml` 里的 `server_url`，在设置页保存时会重写该文件。
+   这个值就是配置文件 `~/hs-admin/config/config.yaml` 里的 `server_url`，在设置页
+   保存的时候会一起写进去。
 
-3、配置derp中转服务器（headscale配置文件路径 ~/hs-admin/config/config.yaml）
+3. 配置 DERP 中转，文件在 `~/hs-admin/config/config.yaml`。
 
-4、配置nginx，配置示例 nginx-example.conf(可选)
-
+4. 需要的话再配 nginx，示例见 `nginx-example.conf`。
 
 
-# 架构说明
+# 项目结构
 
-- **后端**：面板后端已经从 Flask 整体搬进 headscale 进程
-  （`headscale/hscontrol/webui*.go`），容器里只跑 `headscale serve` 一个进程，
-  8080 端口同时提供 Tailscale 控制面和管理后台。
-- **前端**：Vue 3 + Element Plus 单页应用，源码在 [`frontend/`](frontend/)，
-  构建阶段由 Dockerfile 生成并打进镜像（`/web-dist`）。如果
-  `/var/lib/headscale/web` 里有 `index.html`，会优先用那一份（方便不重建镜像
-  就替换前端）。
-- **归档**：旧的 Flask 代码在 `archive/flask-backend/`，旧的 LayuiAdmin 前端在
-  `archive/layui-frontend/`，都只作参考，不参与构建、不进镜像。
+后端在 `headscale/hscontrol/webui*.go`，跑在 headscale 进程里；8080 端口
+同时处理 Tailscale 控制面和面板请求，没有单独的 Python 进程了。
 
-本地开发前端：
+前端源码在 [`frontend/`](frontend/)，Vue 3 + Element Plus，Dockerfile 构建时
+打包进镜像的 `/web-dist`。如果 `/var/lib/headscale/web` 里有 `index.html`，
+会优先用那一份，方便不重建镜像直接替换前端。
+
+旧的 Flask 代码放在 `archive/flask-backend/`，旧的 Layui 前端在
+`archive/layui-frontend/`，只留作参考，不参与构建，也不进镜像。
+
+前端本地开发：
 
 ```bash
 cd frontend
 npm install
-npm run dev     # 代理到 https://<服务器>:8080
+npm run dev     # 代理到 https://<服务器>:8080，用 VITE_PROXY_TARGET 改目标
 npm run build   # 产物在 frontend/dist
 ```
 
 # 功能
-- 用户管理
-- 用户独立后台
-- 用户到期管理
-- 流量统计
-- 基于用户ACL
-- 节点管理
-- 路由管理
-- 日志管理
-- 预认证密钥管理
-- 角色管理
-- api和menu权限管理
-- 内置headscale
-- 内置配置在线修改
-- 一键添加节点(需配置反向代理)
-- 自动更新apikey
+
+- 用户管理：到期时间、节点数限制、路由权限、启用/停用
+- 节点管理：改名、打标签、注册节点
+- 路由审批，开关直接点
+- ACL 在线编辑，HuJSON 格式，带语法检查
+- 预授权密钥管理
+- 面板操作日志
+- 实时 DERP 流量、用户分析（节点 / 流量 / 登录次数）
+- 中英文切换和夜间模式
+- 内置 headscale、在线修改配置、一键生成添加节点命令
 
 
 # 版本关系
 
-> 注意 hs 代表非官方原版 headscale，因数据库适配问题不得不对 headscale 代码进行修改。从 v3.0 开始支持从上一个版本升级，操作之前请一定要备份好你的数据。
+> hs 表示这不是官方原版 headscale。因为数据库适配，代码做过修改。从 v3.0 开始
+> 支持从上一个版本升级，升级前一定先备份数据。
 
 | Headscale-Admin-Pro | 内置的 headscale |
 | --- | --- |
@@ -104,71 +98,63 @@ npm run build   # 产物在 frontend/dist
 | v4.x | v0.28.x-hs |
 | v5.x | v0.29.x-hs |
 
+从 v5.4.1 起，headscale 源码用 `git subtree` 放在 [`headscale/`](headscale/)，
+镜像里的二进制直接从这棵树编，不会出现面板和 headscale 版本对不上的情况。
+版本号取 `headscale/CHANGELOG.md` 顶部上游最新发布的 `x.y.z`，后面加 `-hs`，
+控制台「服务状态」里能看到，比如 `v0.29.8-hs`。上游怎么同步、改 headscale
+代码要注意什么，写在 [`headscale/MERGING-UPSTREAM.md`](headscale/MERGING-UPSTREAM.md)。
 
-v5.4.1 起 headscale 源码以 `git subtree` 并入本仓库的 [`headscale/`](headscale/) 目录，
-二进制由 `Dockerfile` 从这棵树直接构建，两者永远出自同一个 commit。**版本号继承上游**：
-构建时从 `headscale/CHANGELOG.md` 顶部取上游最新一次发布的 `x.y.z`，缀上 `-hs`
-打进二进制，`git subtree pull` 之后自动就是对的，没有需要手工维护的数字，控制台
-「服务状态」里那行显示的就是它（例如 `v0.29.8-hs`）。每个 Release 也会附上这个二进制
-本身（`releases/download/<tag>/headscale`，linux/amd64），和镜像里跑的是同一个构建。
-上游怎么同步、改 headscale 代码时要注意什么，见
-[`headscale/MERGING-UPSTREAM.md`](headscale/MERGING-UPSTREAM.md)。
 
-# 如何升级
+# 升级
 
-换镜像、起容器即可。容器里没有任何启动脚本，初始化和迁移备份都由 headscale 自己完成。
-
-## 标准操作
+换镜像重启就行。容器里没有启动脚本，初始化和迁移备份都由 headscale 自己完成。
 
 ```bash
 cd ~/hs-admin
 
-# 1. 改 compose 里的目标版本
+# 改 compose 里的版本
 sed -i 's|^\s*image:\s*.*|    image: runyf/hs-admin:v5.8|' docker-compose.yml
 
-# 2. 拉新镜像并启动
 docker compose pull
 docker compose up -d
 ```
 
-启动时 headscale 会：
+启动的时候大概是这样：
 
-1. **首次部署**：`/etc/headscale` 里没有 `config.yaml` 时，把镜像自带的出厂配置
-   （config / derp / acl.hujson）复制过去，开箱可用
-2. **升级**：数据库里记录的版本和二进制版本不同，先备份一份数据库到
-   `data/backups/<时间>/db.sqlite`，再执行迁移
-3. 版本相同：不备份、不迁移，直接启动
+- 第一次部署，`/etc/headscale` 里没有 `config.yaml`，会把镜像里带的
+  config / derp / acl.hujson 复制过去；
+- 升级时数据库里的版本和二进制版本不一样，先把数据库备份到
+  `data/backups/<时间>/db.sqlite`，再做迁移；
+- 版本一样就什么都不做，直接启动。
 
-升级完看日志确认：
+跑完可以看一眼日志：
 
 ```bash
 docker logs hs-admin | grep -E 'backed up before migration|starting headscale'
 ```
 
-## 跨版本限制
+headscale 一次只允许升一个 minor，比如 `v0.29.7` 到 `v0.29.8`。跨多个 minor
+会被拒绝启动，并提示先升到中间版本，按提示一级一级升就行。
 
-headscale 自己只允许一次升一个 minor（例如 `v0.29.7 → v0.29.8`）。跨多个 minor
-会被直接拒绝启动并提示先升到中间版本 —— 这是上游的保护，按提示逐级升，不要绕过。
-
-## 备份与回滚
-
-- 迁移前的数据库备份在 `data/backups/<时间>/db.sqlite`，全部保留，不自动删除
-- 回滚：把 compose 的 `image` 改回旧 tag，恢复对应备份，再启动：
+迁移前的备份都在 `data/backups/<时间>/`，不会自动删。要回滚的话，把 compose
+里的镜像改回旧 tag，恢复对应的数据库，再启动：
 
 ```bash
 cd ~/hs-admin
 docker compose down
 cp data/backups/<时间>/db.sqlite data/db.sqlite
-# 同时删掉可能残留的 WAL 文件
 rm -f data/db.sqlite-wal data/db.sqlite-shm
 docker compose up -d
 ```
 
-> 旧版本的 `/app` 目录已经不再使用（面板后端已并入 headscale），compose 里可以去掉
-> `./app:/app` 这条挂载。
+旧版本的 `/app` 目录已经不用了，面板后端并进 headscale 了，compose 里的
+`./app:/app` 可以删掉。
 
 
 # 系统截图
+
+截图里的用户名、路由和数据都是虚构的。
+
 <img width="1280" alt="控制台" src="docs/screenshots/console.png" />
 <img width="1280" alt="用户管理" src="docs/screenshots/user.png" />
 <img width="1280" alt="用户分析" src="docs/screenshots/user-analysis.png" />
@@ -182,8 +168,3 @@ docker compose up -d
 <img width="1280" alt="English / 夜间模式" src="docs/screenshots/dark-en.png" />
 <img width="1280" alt="登录页" src="docs/screenshots/login.png" />
 <img width="1280" alt="注册页" src="docs/screenshots/register.png" />
-
-
-
-
-
