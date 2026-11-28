@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/juanfont/headscale/hscontrol/state"
 )
 
 // 面板日志里的登录 IP。
@@ -31,21 +33,28 @@ func panelIPLogEnabled() bool {
 	return legacy != "none"
 }
 
-// recordLogWithLocation 异步写一条面板日志：动作描述 + 来源 IP。
-// 写库不阻塞登录/注册请求。
-func (h *Headscale) recordLogWithLocation(userID *uint, action, ip string) {
-	// 在动作发生的这一刻决定是否带 IP，避免异步写库时设置又被改掉
-	withIP := panelIPLogEnabled()
+// recordAudit 写一条结构化审计：动作、对象、结果、来源 IP 和人类可读描述。
+// 同步写库，保证同一次请求内的操作按顺序落盘；面板流量不高，这点延迟可以接受。
+// 是否记录 IP 在动作发生的这一刻决定。
+func (h *Headscale) recordAudit(userID *uint, action, target, result, detail, ip string) {
 	ip = strings.TrimSpace(ip)
+	if !panelIPLogEnabled() {
+		ip = ""
+	}
 
-	go func() {
-		msg := action
-		if withIP && ip != "" {
-			msg += "。IP地址：" + ip
-		}
+	if result == "" {
+		result = "success"
+	}
 
-		if err := h.state.RecordLog(userID, msg); err != nil {
-			log.Debug().Err(err).Msg("record panel log failed")
-		}
-	}()
+	entry := state.AuditEntry{
+		UserID: userID,
+		Action: action,
+		Target: target,
+		IP:     ip,
+		Result: result,
+		Detail: detail,
+	}
+	if err := h.state.RecordAudit(entry); err != nil {
+		log.Debug().Err(err).Msg("record panel audit failed")
+	}
 }

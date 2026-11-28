@@ -71,11 +71,27 @@ type webSession struct {
 	Exp  int64
 }
 
-func (h *Headscale) setWebSession(w http.ResponseWriter, userID uint) {
-	h.setWebSessionMode(w, userID, "admin")
+// webRequestSecure 判断浏览器这一端是否 HTTPS。
+// 直连看 TLS；放在 Nginx 后面时看 X-Forwarded-Proto；代理没传时退回 server_url。
+func (h *Headscale) webRequestSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		return true
+	}
+	if u, err := url.Parse(h.cfg.ServerURL); err == nil {
+		return strings.EqualFold(u.Scheme, "https")
+	}
+
+	return false
 }
 
-func (h *Headscale) setWebSessionMode(w http.ResponseWriter, userID uint, mode string) {
+func (h *Headscale) setWebSession(w http.ResponseWriter, r *http.Request, userID uint) {
+	h.setWebSessionMode(w, r, userID, "admin")
+}
+
+func (h *Headscale) setWebSessionMode(w http.ResponseWriter, r *http.Request, userID uint, mode string) {
 	if mode != "user" {
 		mode = "admin"
 	}
@@ -87,7 +103,8 @@ func (h *Headscale) setWebSessionMode(w http.ResponseWriter, userID uint, mode s
 		Value:    value + "." + h.webSign(value),
 		Path:     "/",
 		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
+		Secure:   h.webRequestSecure(r),
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(webSessionTTL.Seconds()),
 	})
 }
@@ -245,6 +262,7 @@ func (h *Headscale) WebLogin(w http.ResponseWriter, r *http.Request) {
 	user, err := h.state.GetUserByName(req.Username)
 	if err != nil {
 		webLoginFail(lockKey)
+		h.recordAudit(nil, "login", strings.TrimSpace(req.Username), "failure", "登录失败：用户名不存在", clientIP)
 		webJSON(w, http.StatusUnauthorized, map[string]any{"code": 1, "msg": "用户名或密码错误"})
 
 		return
@@ -253,22 +271,23 @@ func (h *Headscale) WebLogin(w http.ResponseWriter, r *http.Request) {
 	admin, err := h.state.UserAdminFieldsByName(req.Username)
 	if err != nil || admin.Password == "" || !checkWerkzeugPassword(admin.Password, req.Password) {
 		webLoginFail(lockKey)
-		h.recordLogWithLocation(&user.ID, "登录失败：密码错误", clientIP)
+		h.recordAudit(&user.ID, "login", user.Name, "failure", "登录失败：密码错误", clientIP)
 		webJSON(w, http.StatusUnauthorized, map[string]any{"code": 1, "msg": "用户名或密码错误"})
 
 		return
 	}
 
 	if panelFlag(admin.Enable) != "1" {
+		h.recordAudit(&user.ID, "login", user.Name, "failure", "登录失败：账号已停用", clientIP)
 		webJSON(w, http.StatusForbidden, map[string]any{"code": 1, "msg": "账号已停用"})
 
 		return
 	}
 
 	webLoginReset(lockKey)
-	h.recordLogWithLocation(&user.ID, "登录成功", clientIP)
+	h.recordAudit(&user.ID, "login", user.Name, "success", "登录成功", clientIP)
 
-	h.setWebSession(w, user.ID)
+	h.setWebSession(w, r, user.ID)
 	webJSON(w, http.StatusOK, map[string]any{"code": 0, "msg": "登录成功", "data": webUserPayload(user, admin)})
 }
 
@@ -2186,7 +2205,7 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 		ip = n.GetIpAddresses()[0]
 	}
 
-	h.recordLogWithLocation(&user.ID, "节点注册成功。节点IP："+ip, webClientIP(r))
+	h.recordAudit(&user.ID, "node.register", ip, "success", "节点注册成功。节点IP："+ip, webClientIP(r))
 
 	panelWriteResultPage(w, "节点注册成功", "节点 IP："+ip, true)
 }
@@ -2194,7 +2213,7 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 // WebReg POST /api/reg —— 用户自助注册（面板登录页的「注册账号」）。
 // webRegFail 记录一条注册失败日志后返回错误。
 func (h *Headscale) webRegFail(w http.ResponseWriter, r *http.Request, username, msg string) {
-	h.recordLogWithLocation(nil, "注册失败："+msg+"，用户 "+username, webClientIP(r))
+	h.recordAudit(nil, "register", username, "failure", "注册失败："+msg+"，用户 "+username, webClientIP(r))
 	panelRes(w, "1", msg, "")
 }
 
@@ -2329,7 +2348,7 @@ func (h *Headscale) WebReg(w http.ResponseWriter, r *http.Request) {
 	}
 
 	uid := uint(resp.GetUser().GetId())
-	h.recordLogWithLocation(&uid, "新用户注册", webClientIP(r))
+	h.recordAudit(&uid, "register", username, "success", "新用户注册", webClientIP(r))
 
 	panelRes(w, "0", "注册成功，请登录", "")
 }

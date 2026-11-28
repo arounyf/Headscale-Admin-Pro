@@ -68,6 +68,89 @@ var usersCustomColumns = []struct{ Name, Type string }{
 	{"node", "TEXT"},
 }
 
+// logAuditColumns 是面板结构化审计字段。老库只有 content，升级时补列；
+// 旧记录这几个字段为空，前端按「旧日志」展示。
+var logAuditColumns = []struct{ Name, Type string }{
+	{"action", "TEXT"},
+	{"target", "TEXT"},
+	{"ip", "TEXT"},
+	{"result", "TEXT"},
+}
+
+// ensureLogAuditColumns 给 log 表补结构化审计列。SQLite only，幂等。
+// 如果 log 表本身不存在（很老的库），直接按新结构建表。
+func ensureLogAuditColumns(tx *gorm.DB) error {
+	var count int64
+	if err := tx.Raw(
+		"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='log'",
+	).Scan(&count).Error; err != nil {
+		return fmt.Errorf("checking log table existence: %w", err)
+	}
+
+	if count == 0 {
+		if err := tx.Exec(`CREATE TABLE log (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER,
+			content TEXT,
+			action TEXT,
+			target TEXT,
+			ip TEXT,
+			result TEXT,
+			created_at DATETIME,
+			CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+		)`).Error; err != nil {
+			return fmt.Errorf("creating log table: %w", err)
+		}
+
+		return tx.Exec("CREATE INDEX IF NOT EXISTS idx_log_user_id ON log(user_id)").Error
+	}
+
+	rows, err := tx.Raw("PRAGMA table_info(log)").Rows()
+	if err != nil {
+		return fmt.Errorf("getting log table info: %w", err)
+	}
+
+	existing := make(map[string]bool)
+
+	for rows.Next() {
+		var cid, notNull, pk int
+
+		var name, colType string
+
+		var dfltValue *string
+
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
+			_ = rows.Close()
+
+			return fmt.Errorf("scanning log column info: %w", err)
+		}
+
+		existing[name] = true
+	}
+
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+
+		return fmt.Errorf("iterating log column info: %w", err)
+	}
+
+	_ = rows.Close()
+
+	for _, field := range logAuditColumns {
+		if existing[field.Name] {
+			continue
+		}
+
+		if err := tx.Exec(fmt.Sprintf(
+			"ALTER TABLE log ADD COLUMN %s %s", field.Name, field.Type,
+		)).Error; err != nil {
+			return fmt.Errorf("adding log column %s: %w", field.Name, err)
+		}
+	}
+
+	return nil
+}
+
 // ensureUsersCustomColumns adds any of usersCustomColumns that the users
 // table is missing. It is idempotent and only ever issues ALTER TABLE ADD
 // COLUMN, so existing rows are untouched.
@@ -475,6 +558,10 @@ AND auth_key_id NOT IN (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
   content TEXT,
+  action TEXT,
+  target TEXT,
+  ip TEXT,
+  result TEXT,
   created_at DATETIME,
   CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 )`,
@@ -947,6 +1034,19 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 				},
 				Rollback: func(db *gorm.DB) error { return nil },
 			},
+			// 面板日志从纯文本升级为结构化审计：补 action/target/ip/result。
+			// 旧日志不迁移，保持 content 原文，前端按旧格式展示。
+			{
+				ID: "202611281200-add-log-audit-columns",
+				Migrate: func(tx *gorm.DB) error {
+					if cfg.Database.Type != types.DatabaseSqlite {
+						return nil
+					}
+
+					return ensureLogAuditColumns(tx)
+				},
+				Rollback: func(db *gorm.DB) error { return nil },
+			},
 		},
 	)
 
@@ -1013,6 +1113,10 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 					id INTEGER PRIMARY KEY AUTOINCREMENT,
 					user_id INTEGER,
 					content TEXT,
+					action TEXT,
+					target TEXT,
+					ip TEXT,
+					result TEXT,
 					created_at DATETIME,
 					CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 				)`).Error; err != nil {

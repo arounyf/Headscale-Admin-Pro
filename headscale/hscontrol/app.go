@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	_ "net/http/pprof" // nolint
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -546,6 +547,96 @@ func securityHeaders(next http.Handler) http.Handler {
 		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+			h.Set("Strict-Transport-Security", "max-age=15552000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// panelCSRFExact / panelCSRFPrefixes 圈出面板自己的写接口。
+// Tailscale 客户端的 /api/v1、Noise 握手等不能受 Origin 校验影响。
+var panelCSRFExact = map[string]bool{
+	"/api/reg":             true,
+	"/api/send_email_code": true,
+	"/api/forgot-password": true,
+	"/password":            true,
+	"/logout":              true,
+}
+
+var panelCSRFPrefixes = []string{
+	"/api/web/",
+	"/api/node/",
+	"/api/user/",
+	"/api/route/",
+	"/api/preauthkey/",
+	"/api/acl/",
+	"/api/set/",
+	"/api/log/",
+}
+
+func isPanelCSRFPath(path string) bool {
+	if panelCSRFExact[path] {
+		return true
+	}
+	for _, prefix := range panelCSRFPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func urlHostname(raw string) string {
+	u, err := url.Parse("//" + raw)
+	if err != nil {
+		return ""
+	}
+
+	return strings.ToLower(u.Hostname())
+}
+
+// panelOriginAllowed 校验写请求的 Origin/Referer 是否属于面板自身。
+// 浏览器一定会带 Origin；不带的是脚本/老客户端，SameSite Cookie 已经能挡住
+// 跨站表单提交，这里放行以免影响自动化和命令行。
+func (h *Headscale) panelOriginAllowed(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
+		origin = strings.TrimSpace(r.Header.Get("Referer"))
+	}
+	if origin == "" {
+		return true
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+
+	originHost := strings.ToLower(u.Hostname())
+	if originHost == urlHostname(r.Host) || originHost == urlHostname(r.Header.Get("X-Forwarded-Host")) {
+		return true
+	}
+	if serverURL, err := url.Parse(h.cfg.ServerURL); err == nil {
+		return originHost == strings.ToLower(serverURL.Hostname())
+	}
+
+	return false
+}
+
+func (h *Headscale) panelCSRFMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+			if isPanelCSRFPath(r.URL.Path) && !h.panelOriginAllowed(r) {
+				webJSON(w, http.StatusForbidden, map[string]any{"code": 1, "msg": "请求来源校验失败"})
+
+				return
+			}
+		}
+
 		next.ServeHTTP(w, r)
 	})
 }
@@ -568,6 +659,7 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Use(middleware.RequestLogger(&zerologRequestLogger{}))
 	r.Use(middleware.Recoverer)
 	r.Use(securityHeaders)
+	r.Use(h.panelCSRFMiddleware)
 
 	// TS2021 accepts both the native client's HTTP POST upgrade and the
 	// browser/WASM client's WebSocket GET upgrade; NoiseUpgradeHandler

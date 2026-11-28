@@ -329,7 +329,7 @@ func (h *Headscale) WebForgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.recordLogWithLocation(&user.ID, "通过邮箱重置密码", webClientIP(r))
+	h.recordAudit(&user.ID, "password.reset", user.Name, "success", "通过邮箱重置密码", webClientIP(r))
 
 	panelRes(w, "0", "新密码已发送至邮箱，请查收", "")
 }

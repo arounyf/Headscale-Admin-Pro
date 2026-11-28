@@ -84,9 +84,11 @@ func (h *Headscale) panelCtx(r *http.Request) (panelCtx, bool) {
 
 // requireManager 处理「需要管理员」的接口。返回 false 时响应已经写好。
 // panelLog 记录一条面板操作日志（异步，挂在操作者名下）。
-func (h *Headscale) panelLog(ctx panelCtx, r *http.Request, action string) {
+// panelLog 记一条成功的面板操作审计。
+// action/target 用稳定代码和对象名，detail 是原来给人看的中文描述。
+func (h *Headscale) panelLog(ctx panelCtx, r *http.Request, action, target, detail string) {
 	uid := uint(ctx.user.ID)
-	h.recordLogWithLocation(&uid, action, webClientIP(r))
+	h.recordAudit(&uid, action, target, "success", detail, webClientIP(r))
 }
 
 // panelUserName 返回用户 ID 对应的名字，用于日志描述。
@@ -389,7 +391,7 @@ func (h *Headscale) PanelNodeRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "重命名节点为："+name)
+	h.panelLog(ctx, r, "node.rename", node.Proto().GetName(), "重命名节点为："+name)
 	panelRes(w, "0", "更新成功", nil)
 }
 
@@ -425,7 +427,7 @@ func (h *Headscale) PanelNodeDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "删除节点："+nodeName)
+	h.panelLog(ctx, r, "node.delete", nodeName, "删除节点："+nodeName)
 	panelRes(w, "0", "删除成功", nil)
 }
 
@@ -476,7 +478,7 @@ func (h *Headscale) PanelNodeSetTags(w http.ResponseWriter, r *http.Request) {
 	if n, ok := h.state.GetNodeByID(types.NodeID(id)); ok {
 		nodeName = n.Proto().GetName()
 	}
-	h.panelLog(ctx, r, fmt.Sprintf("设置节点标签：%s -> %s", nodeName, strings.Join(tags, ",")))
+	h.panelLog(ctx, r, "node.tags", nodeName, fmt.Sprintf("设置节点标签：%s -> %s", nodeName, strings.Join(tags, ",")))
 	panelRes(w, "0", "标签已更新", nil)
 }
 
@@ -605,7 +607,7 @@ func (h *Headscale) PanelNodeRegister(w http.ResponseWriter, r *http.Request) {
 		ip = n.GetIpAddresses()[0]
 	}
 
-	h.panelLog(ctx, r, "节点添加成功。节点IP："+ip)
+	h.panelLog(ctx, r, "node.register", ip, "节点添加成功。节点IP："+ip)
 	panelRes(w, "0", "节点添加成功", map[string]any{"ip": ip})
 }
 
@@ -776,7 +778,7 @@ func (h *Headscale) PanelUserReExpire(w http.ResponseWriter, r *http.Request) {
 	if expireText == "" {
 		expireText = "不设置"
 	}
-	h.panelLog(ctx, r, fmt.Sprintf("修改用户到期时间：%s -> %s", h.panelUserName(id), expireText))
+	h.panelLog(ctx, r, "user.expire", h.panelUserName(id), fmt.Sprintf("修改用户到期时间：%s -> %s", h.panelUserName(id), expireText))
 	panelRes(w, "0", "更新成功", "")
 }
 
@@ -804,7 +806,7 @@ func (h *Headscale) PanelUserReNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, fmt.Sprintf("修改用户节点限制：%s -> %s", h.panelUserName(id), strings.TrimSpace(r.FormValue("new_node"))))
+	h.panelLog(ctx, r, "user.node_limit", h.panelUserName(id), fmt.Sprintf("修改用户节点限制：%s -> %s", h.panelUserName(id), strings.TrimSpace(r.FormValue("new_node"))))
 	panelRes(w, "0", "更新成功", "")
 }
 
@@ -846,7 +848,7 @@ func (h *Headscale) PanelUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "删除用户："+userName)
+	h.panelLog(ctx, r, "user.delete", userName, "删除用户："+userName)
 	panelRes(w, "0", "删除成功", "")
 }
 
@@ -894,9 +896,9 @@ func (h *Headscale) PanelUserEnable(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if enable {
-		h.panelLog(ctx, r, "启用用户："+h.panelUserName(id))
+		h.panelLog(ctx, r, "user.enable", h.panelUserName(id), "启用用户："+h.panelUserName(id))
 	} else {
-		h.panelLog(ctx, r, "停用用户："+h.panelUserName(id))
+		h.panelLog(ctx, r, "user.disable", h.panelUserName(id), "停用用户："+h.panelUserName(id))
 	}
 	panelRes(w, "0", msg, "")
 }
@@ -938,7 +940,7 @@ func (h *Headscale) PanelUserRouteEnable(w http.ResponseWriter, r *http.Request)
 	if val == "1" {
 		routeText = "开启"
 	}
-	h.panelLog(ctx, r, fmt.Sprintf("修改用户路由权限：%s -> %s", h.panelUserName(id), routeText))
+	h.panelLog(ctx, r, "user.route", h.panelUserName(id), fmt.Sprintf("修改用户路由权限：%s -> %s", h.panelUserName(id), routeText))
 	panelRes(w, "0", msg, "")
 }
 
@@ -963,7 +965,7 @@ func (h *Headscale) PanelUserMode(w http.ResponseWriter, r *http.Request) {
 		mode = "admin"
 	}
 
-	h.setWebSessionMode(w, ctx.user.ID, mode)
+	h.setWebSessionMode(w, r, ctx.user.ID, mode)
 
 	label := "管理员"
 	if mode == "user" {
@@ -1136,7 +1138,11 @@ func (h *Headscale) PanelRouteToggle(w http.ResponseWriter, r *http.Request) {
 		status = "启用"
 	}
 
-	h.panelLog(ctx, r, status+"路由："+routeCIDR)
+	routeAction := "route.enable"
+	if !enable {
+		routeAction = "route.disable"
+	}
+	h.panelLog(ctx, r, routeAction, routeCIDR, status+"路由："+routeCIDR)
 	panelRes(w, "0", "路由"+status+"成功", "")
 }
 
@@ -1184,7 +1190,7 @@ func (h *Headscale) PanelACLSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "保存 ACL 策略")
+	h.panelLog(ctx, r, "acl.save", "ACL", "保存 ACL 策略")
 	panelRes(w, "0", "ACL 已保存并生效", nil)
 }
 
@@ -1294,7 +1300,8 @@ func (h *Headscale) PanelPreAuthKeyAdd(w http.ResponseWriter, r *http.Request) {
 		"preAuthKey": map[string]any{"key": resp.GetPreAuthKey().GetKey()},
 	})
 
-	h.panelLog(ctx, r, fmt.Sprintf("创建预授权密钥：%s，有效期 %d 天", ctx.user.Name, days))
+	keyTarget := fmt.Sprintf("ID:%d", resp.GetPreAuthKey().GetId())
+	h.panelLog(ctx, r, "key.create", keyTarget, fmt.Sprintf("创建预授权密钥：%s，有效期 %d 天", ctx.user.Name, days))
 	panelRes(w, "0", "获取成功", string(data))
 }
 
@@ -1318,7 +1325,7 @@ func (h *Headscale) PanelPreAuthKeyDel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, fmt.Sprintf("删除预授权密钥：ID %d", id))
+	h.panelLog(ctx, r, "key.delete", fmt.Sprintf("ID:%d", id), fmt.Sprintf("删除预授权密钥：ID %d", id))
 	_ = ctx
 	panelRes(w, "0", "删除成功", "")
 }
@@ -1356,6 +1363,10 @@ func (h *Headscale) PanelLogs(w http.ResponseWriter, r *http.Request) {
 			"name":        name,
 			"content":     row["content"],
 			"create_time": trimZone(fmt.Sprint(row["created_at"])),
+			"action":      fmt.Sprint(row["action"]),
+			"target":      fmt.Sprint(row["target"]),
+			"ip":          fmt.Sprint(row["ip"]),
+			"result":      fmt.Sprint(row["result"]),
 		})
 	}
 
@@ -1649,7 +1660,7 @@ func (h *Headscale) PanelRestartHeadscale(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.panelLog(ctx, r, "重启 headscale")
+	h.panelLog(ctx, r, "headscale.restart", "headscale", "重启 headscale")
 	panelRes(w, "0", "正在重启 headscale，稍等几秒后刷新页面", nil)
 
 	go func() {
@@ -1949,7 +1960,7 @@ func (h *Headscale) PanelPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "修改密码")
+	h.panelLog(ctx, r, "password.change", ctx.user.Name, "修改密码")
 
 	// 原面板改完密码会退出登录
 	http.SetCookie(w, &http.Cookie{Name: webCookieName, Value: "", Path: "/", MaxAge: -1})
@@ -2152,7 +2163,7 @@ func (h *Headscale) PanelSetUpset(w http.ResponseWriter, r *http.Request) {
 		msg = "修改成功，重启 headscale 后生效"
 	}
 
-	h.panelLog(ctx, r, "修改系统设置："+strings.Join(logLabels, "、"))
+	h.panelLog(ctx, r, "settings.update", strings.Join(logLabels, "、"), "修改系统设置："+strings.Join(logLabels, "、"))
 	panelRes(w, "0", msg, "")
 }
 
@@ -2256,7 +2267,7 @@ func (h *Headscale) PanelSetDNS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.panelLog(ctx, r, "修改 DNS 配置："+strings.Join(changed, "、"))
+	h.panelLog(ctx, r, "dns.update", strings.Join(changed, "、"), "修改 DNS 配置："+strings.Join(changed, "、"))
 	panelRes(w, "0", "DNS 配置已保存，重启 headscale 后生效", "")
 }
 

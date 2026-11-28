@@ -49,7 +49,10 @@ docker-compose up -d
 
 3. 配置 DERP 中转服务器，配置文件为 `~/hs-admin/config/config.yaml`。
 
-4. 按需配置 Nginx，示例见 `nginx-example.conf`。
+4. 建议在前面套一层 Nginx 做 HTTPS，示例见 `nginx-example.conf`。面板检测到
+   HTTPS（直连 TLS，或 Nginx 传入 `X-Forwarded-Proto: https`）会给会话 Cookie
+   加 `Secure`；反向代理没传这个头时，请确保 `server_url` 是 https 地址。
+   面板的写接口会校验请求 Origin，会话 Cookie 使用 `SameSite=Strict`。
 
 # 项目结构
 
@@ -74,7 +77,7 @@ npm run build   # 产物位于 frontend/dist
 - 路由审批与启停
 - ACL 在线编辑（HuJSON，带语法检查）
 - 预授权密钥管理
-- 面板操作日志
+- 结构化操作审计：操作、对象、结果、来源 IP
 - 实时 DERP 流量与用户分析
 - 中英文切换、夜间模式
 - 内置 Headscale、在线配置、节点接入命令生成

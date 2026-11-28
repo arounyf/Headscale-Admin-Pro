@@ -710,7 +710,9 @@ func (s *State) ListLogs(limit, offset int, onlyUser types.UserID, userName stri
 	rowsArgs := append(append([]any{}, whereArgs...), limit, offset)
 
 	rows, err := s.db.DB.Raw(
-		"SELECT l.id, COALESCE(u.name,''), l.content, l.created_at "+base+" ORDER BY l.id DESC LIMIT ? OFFSET ?",
+		"SELECT l.id, COALESCE(u.name,''), COALESCE(l.content,''), COALESCE(l.created_at,''), "+
+			"COALESCE(l.action,''), COALESCE(l.target,''), COALESCE(l.ip,''), COALESCE(l.result,'') "+
+			base+" ORDER BY l.id DESC LIMIT ? OFFSET ?",
 		rowsArgs...,
 	).Rows()
 	if err != nil {
@@ -726,8 +728,12 @@ func (s *State) ListLogs(limit, offset int, onlyUser types.UserID, userName stri
 			user      string
 			content   string
 			createdAt string
+			action    string
+			target    string
+			ip        string
+			result    string
 		)
-		if err := rows.Scan(&id, &user, &content, &createdAt); err != nil {
+		if err := rows.Scan(&id, &user, &content, &createdAt, &action, &target, &ip, &result); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, map[string]any{
@@ -735,6 +741,10 @@ func (s *State) ListLogs(limit, offset int, onlyUser types.UserID, userName stri
 			"user":       user,
 			"content":    content,
 			"created_at": createdAt,
+			"action":     action,
+			"target":     target,
+			"ip":         ip,
+			"result":     result,
 		})
 	}
 
@@ -795,6 +805,31 @@ func (s *State) RecordLog(userID *uint, content string) error {
 	return s.db.DB.Exec(
 		"INSERT INTO log (user_id, content, created_at) VALUES (?,?,?)",
 		uid, content, time.Now().Format(time.RFC3339),
+	).Error
+}
+
+// AuditEntry 是面板的一条结构化审计记录。
+// Action/Target/Result 用稳定代码（如 node.delete / success），前端负责翻译；
+// Detail 保留原来的中文句子，方便搜索和旧版日志页兼容。
+type AuditEntry struct {
+	UserID *uint
+	Action string
+	Target string
+	IP     string
+	Result string
+	Detail string
+}
+
+func (s *State) RecordAudit(entry AuditEntry) error {
+	var uid any
+	if entry.UserID != nil {
+		uid = *entry.UserID
+	}
+
+	return s.db.DB.Exec(
+		"INSERT INTO log (user_id, content, action, target, ip, result, created_at) VALUES (?,?,?,?,?,?,?)",
+		uid, entry.Detail, entry.Action, entry.Target, entry.IP, entry.Result,
+		time.Now().Format(time.RFC3339),
 	).Error
 }
 
