@@ -5,17 +5,21 @@
 [![docker pulls](https://img.shields.io/docker/pulls/runyf/hs-admin.svg?color=brightgreen)](https://hub.docker.com/r/runyf/hs-admin)
 [![platform](https://img.shields.io/badge/platform-linux%2Famd64-brightgreen)](https://hub.docker.com/r/runyf/hs-admin/tags)
 
-重点升级：   
-1、基于本人发布的headscale-Admin使用python进行了后端重构   
-2、容器内置headscale、实现快速搭建   
-3、容器内置流量监测、无需额外安装插件   
-4、基于headscale最新新版本进行开发和测试   
+## v5.8：前后端分离架构（2026-11-28）
+
+1、**前后端分离**：前端是 Vue 3 + Element Plus 单页应用（源码在 [`frontend/`](frontend/)），
+   面板 API 整体并入 headscale 进程，容器里只跑 `headscale serve` 一个进程
+2、**全新控制台**：实时 DERP 流量曲线、用户情况汇总、用户分析（节点 / 流量 / 登录次数）
+3、**中英文切换 + 夜间模式**：偏好保存在浏览器本地，登录页也可以切换
+4、**安全加固**：登录验证码增加形变、噪点和位移滤镜；面板操作日志覆盖各场景
+5、容器内置 headscale、流量监测和在线配置，无需额外安装插件
 
 官方qq群： 892467054
 # 时间线
 2024年6月开始接触 headscale   
 2024年9月8日 headscale-Admin 首个版本正式发布   
-2025年3月26日 Headscale-Admin-Pro 基于python重构新版本正式发布  
+2025年3月26日 Headscale-Admin-Pro 基于python重构新版本正式发布   
+2026年11月28日 Headscale-Admin-Pro 前后端分离架构版本正式发布（Vue 3 前端 + headscale 内置面板后端） 
 
 
 # 使用docker部署
@@ -104,8 +108,8 @@ npm run build   # 产物在 frontend/dist
 v5.4.1 起 headscale 源码以 `git subtree` 并入本仓库的 [`headscale/`](headscale/) 目录，
 二进制由 `Dockerfile` 从这棵树直接构建，两者永远出自同一个 commit。**版本号继承上游**：
 构建时从 `headscale/CHANGELOG.md` 顶部取上游最新一次发布的 `x.y.z`，缀上 `-hs`
-打进二进制，`git subtree pull` 之后自动就是对的，没有需要手工维护的数字，面板「关于」
-里那一行显示的就是它（例如 `headscale v0.29.4-hs`）。每个 Release 也会附上这个二进制
+打进二进制，`git subtree pull` 之后自动就是对的，没有需要手工维护的数字，控制台
+「服务状态」里那行显示的就是它（例如 `v0.29.8-hs`）。每个 Release 也会附上这个二进制
 本身（`releases/download/<tag>/headscale`，linux/amd64），和镜像里跑的是同一个构建。
 上游怎么同步、改 headscale 代码时要注意什么，见
 [`headscale/MERGING-UPSTREAM.md`](headscale/MERGING-UPSTREAM.md)。
@@ -120,7 +124,7 @@ v5.4.1 起 headscale 源码以 `git subtree` 并入本仓库的 [`headscale/`](h
 cd ~/hs-admin
 
 # 1. 改 compose 里的目标版本
-sed -i 's|^\s*image:\s*.*|    image: runyf/hs-admin:v5.9|' docker-compose.yml
+sed -i 's|^\s*image:\s*.*|    image: runyf/hs-admin:v5.8|' docker-compose.yml
 
 # 2. 拉新镜像并启动
 docker compose pull
@@ -167,12 +171,15 @@ docker compose up -d
 # 系统截图
 <img width="1280" alt="控制台" src="docs/screenshots/console.png" />
 <img width="1280" alt="用户管理" src="docs/screenshots/user.png" />
+<img width="1280" alt="用户分析" src="docs/screenshots/user-analysis.png" />
 <img width="1280" alt="节点管理" src="docs/screenshots/node.png" />
 <img width="1280" alt="路由管理" src="docs/screenshots/route.png" />
 <img width="1280" alt="ACL 策略" src="docs/screenshots/acl.png" />
 <img width="1280" alt="预认证密钥" src="docs/screenshots/preauthkey.png" />
 <img width="1280" alt="指令" src="docs/screenshots/deploy.png" />
 <img width="1280" alt="日志" src="docs/screenshots/log.png" />
+<img width="1280" alt="设置" src="docs/screenshots/settings.png" />
+<img width="1280" alt="English / 夜间模式" src="docs/screenshots/dark-en.png" />
 <img width="1280" alt="登录页" src="docs/screenshots/login.png" />
 <img width="1280" alt="注册页" src="docs/screenshots/register.png" />
 
