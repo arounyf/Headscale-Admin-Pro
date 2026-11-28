@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package headscale.v1;
+
+option go_package = "github.com/juanfont/headscale/gen/go/v1";
+
+// 按用户的使用情况汇总，供面板首页直接消费。
+//
+// 聚合放在 headscale 侧：节点数据本来就在它的 state 里，DERP 的按客户端
+// 字节数也在它的 derp server 里，面板不需要再分别调两个接口自己拼。
+message GetUsageRequest {}
+
+message UserUsage {
+  string name = 1;
+  uint64 online_nodes = 2;
+  uint64 nodes = 3;
+  uint64 routes = 4;
+  // 今日（本地时区）的 DERP 中继收发字节
+  uint64 derp_sent = 5;
+  uint64 derp_recv = 6;
+}
+
+message GetUsageResponse { repeated UserUsage users = 1; }

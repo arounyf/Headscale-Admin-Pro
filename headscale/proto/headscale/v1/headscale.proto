@@ -10,6 +10,7 @@ import "headscale/v1/node.proto";
 import "headscale/v1/apikey.proto";
 import "headscale/v1/auth.proto";
 import "headscale/v1/policy.proto";
+import "headscale/v1/usage.proto";
 
 service HeadscaleService {
   // --- User start ---
@@ -139,6 +140,15 @@ service HeadscaleService {
   }
 
   // --- Node end ---
+
+  // --- Usage start ---
+  // 按用户汇总节点数据与今日 DERP 中继流量，面板首页直接消费。
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse) {
+    option (google.api.http) = {
+      get : "/api/v1/usage"
+    };
+  }
+  // --- Usage end ---
 
   // --- Auth start ---
   rpc AuthRegister(AuthRegisterRequest) returns (AuthRegisterResponse) {

@@ -1,0 +1,380 @@
+<template>
+  <div class="list-stack">
+    <div class="page-card list-toolbar">
+      <div class="page-header">
+        <div style="display: flex; gap: 10px">
+          <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 260px" @keyup.enter="load(1)" @clear="load(1)" />
+          <el-button type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
+        </div>
+        <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>
+      </div>
+    </div>
+
+    <div class="page-card list-body">
+      <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 1050px; max-width: 100%">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="userName" :label="t('用户名', 'User')" width="170" show-overflow-tooltip />
+        <el-table-column :label="t('角色', 'Role')" width="120">
+          <template #default="{ row }">
+            <el-tag :type="row.role === 'manager' ? 'success' : 'info'" size="small">
+              {{ row.role === 'manager' ? t('超级管理员', 'Admin') : t('普通用户', 'User') }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('到期时间', 'Expires')" width="200">
+          <template #default="{ row }">
+            <span v-if="!row.expire" style="color: var(--text-3)">{{ t('未设置', 'Not set') }}</span>
+            <span v-else-if="isExpired(row.expire_iso)" style="color: var(--danger)">{{ t('已到期', 'Expired') }}</span>
+            <span v-else>{{ row.expire }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('节点限制', 'Limit')" width="100">
+          <template #default="{ row }">{{ row.node }}</template>
+        </el-table-column>
+        <el-table-column :label="t('路由权限', 'Route')" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.routeOn ? 'success' : 'info'" size="small" effect="plain">
+              {{ row.routeOn ? t('允许', 'Allowed') : t('禁止', 'Blocked') }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('状态', 'Status')" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.enableOn ? 'success' : 'danger'" size="small" effect="plain">
+              {{ row.enableOn ? t('启用', 'Enabled') : t('停用', 'Disabled') }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('操作', 'Actions')" width="190">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" link @click="openEdit(row)">{{ t('编辑', 'Edit') }}</el-button>
+            <el-button size="small" link @click="showDetail(row)">{{ t('查看', 'View') }}</el-button>
+            <el-button size="small" type="danger" link @click="del(row)">{{ t('删除', 'Delete') }}</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-pagination
+        style="margin-top: 14px; justify-content: flex-end"
+        layout="total, sizes, prev, pager, next"
+        :total="total"
+        v-model:current-page="page"
+        v-model:page-size="limit"
+        :page-sizes="[10, 20, 30, 50]"
+        @current-change="load()"
+        @size-change="load(1)"
+      />
+    </div>
+
+    <el-dialog v-model="editDlg" :title="t('编辑用户', 'Edit user')" width="460px">
+      <el-form :label-width="isEn ? '110px' : '90px'">
+        <el-form-item :label="t('用户名', 'User')">
+          <span>{{ editRow?.userName }}</span>
+        </el-form-item>
+        <el-form-item :label="t('到期时间', 'Expires')">
+          <el-date-picker v-model="editForm.expire" type="datetime" :placeholder="t('留空表示不设置到期', 'Leave empty for no expiry')"
+            format="YYYY-MM-DD HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
+        </el-form-item>
+        <el-form-item :label="t('节点限制', 'Node limit')">
+          <el-input-number v-model="editForm.node" :min="0" :max="9999" controls-position="right" style="width: 140px" />
+        </el-form-item>
+        <el-form-item :label="t('路由权限', 'Route access')">
+          <el-switch v-model="editForm.routeOn" />
+        </el-form-item>
+        <el-form-item :label="t('账号状态', 'Account')">
+          <el-switch v-model="editForm.enableOn" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editDlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">{{ t('保存', 'Save') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="detailDlg" :title="t('用户信息', 'User details')" width="820px" @opened="renderStatsChart">
+      <el-descriptions :column="2" border size="small">
+        <el-descriptions-item :label="t('用户名', 'User')">{{ detail.userName }}</el-descriptions-item>
+        <el-descriptions-item :label="t('手机号码', 'Phone')">{{ detail.cellphone || t('未填写', 'Not set') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('邮箱', 'Email')">{{ detail.email || t('未填写', 'Not set') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('注册时间', 'Registered')">{{ detail.createTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('到期时间', 'Expires')">{{ detail.expire || t('未设置', 'Not set') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('节点限制', 'Node limit')">{{ detail.node }}</el-descriptions-item>
+      </el-descriptions>
+
+      <div class="analysis-head">
+        <div>
+          <span class="analysis-title">{{ t('分析汇总', 'Analytics') }}</span>
+          <span class="analysis-sub">{{ t('创建节点 / 流量 / 登录次数', 'Created nodes / traffic / logins') }}</span>
+        </div>
+        <el-radio-group v-model="statDays" size="small" @change="loadStats">
+          <el-radio-button :value="1">{{ t('1 天', '1 day') }}</el-radio-button>
+          <el-radio-button :value="3">{{ t('3 天', '3 days') }}</el-radio-button>
+          <el-radio-button :value="7">{{ t('7 天', '7 days') }}</el-radio-button>
+          <el-radio-button :value="15">{{ t('15 天', '15 days') }}</el-radio-button>
+          <el-radio-button :value="30">{{ t('30 天', '30 days') }}</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <div class="stat-chips">
+        <div class="stat-chip"><span>{{ t('创建节点', 'Created nodes') }}</span><b>{{ stats.total.nodes }}</b></div>
+        <div class="stat-chip"><span>{{ t('流量合计', 'Total traffic') }}</span><b>{{ fmtBytes(stats.total.sent + stats.total.recv) }}</b></div>
+        <div class="stat-chip"><span>{{ t('登录次数', 'Logins') }}</span><b>{{ stats.total.logins }}</b></div>
+      </div>
+
+      <div ref="userChartEl" class="user-chart" v-loading="statsLoading" :element-loading-text="t('加载统计数据', 'Loading stats')"></div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref, watch } from 'vue'
+import * as echarts from 'echarts'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search, Refresh } from '@element-plus/icons-vue'
+import api, { ok } from '../api'
+import { t, apiMsg, isEn, okCancel } from '../i18n'
+import { theme } from '../theme'
+
+const rows = ref([])
+const total = ref(0)
+const page = ref(1)
+const limit = ref(10)
+const search = ref('')
+const loading = ref(false)
+
+const editDlg = ref(false)
+const editRow = ref(null)
+const editSaving = ref(false)
+const editForm = ref({ expire: '', node: 0, routeOn: false, enableOn: false })
+
+const detailDlg = ref(false)
+const detail = ref({})
+
+const statDays = ref(7)
+const statsLoading = ref(false)
+const userChartEl = ref(null)
+const statUser = ref(null)
+let userChart = null
+let statsSeq = 0
+
+const emptyStats = () => ({
+  labels: [], sent: [], recv: [], logins: [], nodes: [],
+  total: { sent: 0, recv: 0, logins: 0, nodes: 0 },
+})
+const stats = ref(emptyStats())
+
+function fmtBytes(n) {
+  n = Number(n) || 0
+  if (!n) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
+  return (i === 0 ? n : n.toFixed(2)) + ' ' + units[i]
+}
+
+function isExpired(iso) {
+  return iso && new Date(iso).getTime() < Date.now()
+}
+
+async function load(p) {
+  if (p) page.value = p
+  loading.value = true
+  try {
+    const res = await api.users({ page: page.value, limit: limit.value, search_name: search.value })
+    if (ok(res)) {
+      total.value = res.count || 0
+      rows.value = (res.data || []).map((r) => ({
+        ...r,
+        routeOn: String(r.route) === '1',
+        enableOn: String(r.enable) === '1',
+        node: Number(r.node) || 0,
+      }))
+    } else {
+      ElMessage.error(apiMsg(res.msg, '加载失败', 'Failed to load'))
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+function openEdit(row) {
+  editRow.value = row
+  editForm.value = {
+    expire: row.expire || '',
+    node: Number(row.node) || 0,
+    routeOn: !!row.routeOn,
+    enableOn: !!row.enableOn,
+  }
+  editDlg.value = true
+}
+
+async function saveEdit() {
+  const row = editRow.value
+  editSaving.value = true
+  try {
+    if ((editForm.value.expire || '') !== (row.expire || '')) {
+      const res = await api.reExpire({ user_id: row.id, new_expire: editForm.value.expire || '' })
+      if (!ok(res)) { ElMessage.error(apiMsg(res.msg, '到期时间修改失败', 'Failed to update expiry')); return }
+    }
+    if (Number(editForm.value.node) !== Number(row.node)) {
+      const res = await api.reNode({ user_id: row.id, new_node: editForm.value.node })
+      if (!ok(res)) { ElMessage.error(apiMsg(res.msg, '节点限制修改失败', 'Failed to update node limit')); return }
+    }
+    if (!!editForm.value.routeOn !== !!row.routeOn) {
+      const res = await api.routeEnable({ user_id: row.id, enable: editForm.value.routeOn })
+      if (!ok(res)) { ElMessage.error(apiMsg(res.msg, '路由权限修改失败', 'Failed to update route access')); return }
+    }
+    if (!!editForm.value.enableOn !== !!row.enableOn) {
+      const res = await api.userEnable({ user_id: row.id, enable: editForm.value.enableOn })
+      if (!ok(res)) { ElMessage.error(apiMsg(res.msg, '账号状态修改失败', 'Failed to update account status')); return }
+    }
+    ElMessage.success(t('已保存', 'Saved'))
+    editDlg.value = false
+    load()
+  } finally {
+    editSaving.value = false
+  }
+}
+
+function showDetail(row) {
+  detail.value = row
+  statUser.value = row
+  statDays.value = 7
+  stats.value = emptyStats()
+  detailDlg.value = true
+  loadStats()
+}
+
+async function loadStats() {
+  if (!statUser.value) return
+
+  const seq = ++statsSeq
+  statsLoading.value = true
+  try {
+    const res = await api.userStats(statUser.value.id, statDays.value)
+    if (seq !== statsSeq) return
+    if (ok(res) && res.data) {
+      stats.value = res.data
+      renderStatsChart()
+    }
+  } finally {
+    if (seq === statsSeq) statsLoading.value = false
+  }
+}
+
+function renderStatsChart() {
+  const d = stats.value
+  if (!userChartEl.value || !d.labels || !d.labels.length) return
+
+  if (!userChart) userChart = echarts.init(userChartEl.value)
+  userChart.resize()
+
+  const axisColor = theme.dark ? '#8b96a8' : '#909399'
+  const lineColor = theme.dark ? '#2b3646' : '#e4e7ed'
+  const splitColor = theme.dark ? '#232c3a' : '#f0f2f5'
+  const legendColor = theme.dark ? '#aab4c5' : '#606266'
+  const sep = t('：', ': ')
+  const unitLogins = t(' 次', '')
+  const unitNodes = t(' 个', '')
+
+  userChart.setOption({
+    color: ['#5d87ff', '#38c0fc', '#10b981', '#f59e0b'],
+    animationDuration: 500,
+    tooltip: {
+      trigger: 'axis',
+      formatter: (ps) => {
+        return ps[0].axisValue + ps.map((p) => {
+          const v = p.seriesIndex < 2 ? fmtBytes(p.value) : p.value + (p.seriesIndex === 2 ? unitLogins : unitNodes)
+          return `<br/>${p.marker}${p.seriesName}${sep}${v}`
+        }).join('')
+      },
+    },
+    legend: { bottom: 0, right: 6, itemWidth: 10, itemHeight: 10, textStyle: { color: legendColor, fontSize: 12 } },
+    grid: { left: 12, right: 12, top: 34, bottom: 34, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: d.labels,
+      boundaryGap: true,
+      axisLine: { lineStyle: { color: lineColor } },
+      axisTick: { show: false },
+      axisLabel: { color: axisColor, hideOverlap: true },
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: t('流量', 'Traffic'),
+        nameTextStyle: { color: axisColor },
+        axisLabel: { color: axisColor, formatter: (v) => fmtBytes(v) },
+        splitLine: { lineStyle: { color: splitColor } },
+      },
+      {
+        type: 'value',
+        name: t('数量', 'Count'),
+        minInterval: 1,
+        nameTextStyle: { color: axisColor },
+        axisLabel: { color: axisColor },
+        splitLine: { show: false },
+      },
+    ],
+    series: [
+      { name: t('发送', 'Sent'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.sent },
+      { name: t('接收', 'Received'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.recv },
+      { name: t('登录次数', 'Logins'), type: 'line', yAxisIndex: 1, step: 'end', showSymbol: false, data: d.logins },
+      { name: t('创建节点', 'Created nodes'), type: 'line', yAxisIndex: 1, step: 'end', showSymbol: false, lineStyle: { width: 2 }, data: d.nodes },
+    ],
+  }, true)
+}
+
+async function del(row) {
+  try {
+    await ElMessageBox.confirm(t('确认删除用户 {name}？', 'Delete user {name}?', { name: row.userName }), t('删除用户', 'Delete user'), { type: 'warning', ...okCancel() })
+  } catch (e) { return }
+  const res = await api.delUser({ user_id: row.id })
+  if (ok(res)) { ElMessage.success(t('删除成功', 'Deleted')); load() }
+  else ElMessage.error(apiMsg(res.msg, '删除失败', 'Failed to delete'))
+}
+
+watch(() => theme.dark, () => renderStatsChart())
+watch(() => isEn.value, () => renderStatsChart())
+
+onMounted(() => load())
+</script>
+
+<style scoped>
+.analysis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+.analysis-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.analysis-title::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--primary);
+  margin-right: 7px;
+  vertical-align: -1px;
+}
+.analysis-sub { margin-left: 8px; font-size: 12px; color: var(--text-3); }
+
+.stat-chips { display: flex; gap: 12px; margin: 14px 0 4px; flex-wrap: wrap; }
+.stat-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.stat-chip b { font-size: 16px; color: var(--text); font-weight: 600; }
+
+.user-chart { height: 280px; margin-top: 8px; }
+</style>

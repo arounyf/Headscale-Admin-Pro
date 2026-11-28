@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -1063,6 +1065,18 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 		return nil
 	})
 
+	// 迁移前自动备份：数据库里记的版本和当前二进制不一致，说明要做升级迁移。
+	// 以前这一步在容器的 init.sh 里做，面板退役后收进 headscale 自己。
+	// 备份失败只记日志、不阻断启动（和旧行为一致），但会明确说出来。
+	if cfg.Database.Type == types.DatabaseSqlite {
+		if stored, verr := getDatabaseVersion(dbConn); verr == nil && stored != "" &&
+			stored != types.GetVersionInfo().Version && !isDev(types.GetVersionInfo().Version) {
+			if err := backupSQLiteBeforeMigration(dbConn, cfg.Database.Sqlite.Path); err != nil { //nolint:noinlineerr
+				log.Error().Err(err).Str("stored", stored).Msg("backup before migration failed")
+			}
+		}
+	}
+
 	err = runMigrations(cfg.Database, dbConn, migrations)
 	if err != nil {
 		return nil, fmt.Errorf("migration failed: %w", err)
@@ -1250,6 +1264,27 @@ func openDB(cfg types.DatabaseConfig) (*gorm.DB, error) {
 		cfg.Type,
 		errDatabaseNotSupported,
 	)
+}
+
+// backupSQLiteBeforeMigration 用 VACUUM INTO 生成一份一致的数据库快照，
+// 放到数据库同目录的 backups/<时间>/ 下。升级失败时可以直接拿它回滚。
+func backupSQLiteBeforeMigration(db *gorm.DB, path string) error {
+	dir := filepath.Join(filepath.Dir(path), "backups", time.Now().Format("20060102_150405"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("creating backup dir: %w", err)
+	}
+
+	dest := filepath.Join(dir, "db.sqlite")
+
+	// VACUUM INTO 不接受占位符参数，路径里的单引号要自己转义
+	quoted := strings.ReplaceAll(dest, "'", "''")
+	if err := db.Exec("VACUUM INTO '" + quoted + "'").Error; err != nil {
+		return fmt.Errorf("vacuum into backup: %w", err)
+	}
+
+	log.Info().Str("path", dest).Msg("database backed up before migration")
+
+	return nil
 }
 
 func runMigrations(cfg types.DatabaseConfig, dbConn *gorm.DB, migrations *gormigrate.Gormigrate) error {

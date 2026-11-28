@@ -1,10 +1,10 @@
 package server
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"expvar"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -42,6 +43,14 @@ const (
 // This is useful for integration testing where DNS resolution may be unreliable.
 var debugUseDERPIP = envknob.Bool("HEADSCALE_DEBUG_DERP_USE_IP")
 
+// publishDERPMetrics 把内置 DERP 的计数器注册到 expvar（/debug/vars 的 "derp"）。
+//
+// tailscale.com/derp/derpserver 自带 bytes_sent / bytes_received / accepts 等
+// 精确计数，但 headscale 默认没有 Publish 出来。面板的「DERP 中继流量」趋势图
+// 就是读这里的 bytes_sent / bytes_received 算增量。expvar 同名重复注册会 panic，
+// 用 sync.Once 保证只注册一次。
+var publishDERPMetrics sync.Once
+
 type DERPServer struct {
 	serverURL     string
 	key           key.NodePrivate
@@ -56,6 +65,10 @@ func NewDERPServer(
 ) (*DERPServer, error) {
 	log.Trace().Caller().Msg("creating new embedded DERP server")
 	server := derpserver.New(derpKey, util.TSLogfWrapper()) // nolint // zerolinter complains
+
+	publishDERPMetrics.Do(func() {
+		expvar.Publish("derp", server.ExpVar(false))
+	})
 
 	if cfg.ServerVerifyClients {
 		server.SetVerifyClientURL(DerpVerifyScheme + "://verify")
@@ -222,8 +235,10 @@ func (d *DERPServer) serveWebsocket(writer http.ResponseWriter, req *http.Reques
 	}
 
 	wc := wsconn.NetConn(req.Context(), websocketConn, websocket.MessageBinary, req.RemoteAddr)
-	brw := bufio.NewReadWriter(bufio.NewReader(wc), bufio.NewWriter(wc))
-	d.tailscaleDERP.Accept(req.Context(), wc, brw, req.RemoteAddr)
+	// 包一层统计连接：按客户端累计 DERP 流量（见 derp_traffic.go）
+	tc, rd := wrapDERPConn(wc, nil)
+	brw := newDERPBufio(rd, tc)
+	d.tailscaleDERP.Accept(req.Context(), tc, brw, req.RemoteAddr)
 }
 
 func (d *DERPServer) servePlain(writer http.ResponseWriter, req *http.Request) {
@@ -277,7 +292,24 @@ func (d *DERPServer) servePlain(writer http.ResponseWriter, req *http.Request) {
 			string(pubKeyStr))
 	}
 
-	d.tailscaleDERP.Accept(req.Context(), netConn, conn, netConn.RemoteAddr().String())
+	// Hijack 返回的 bufio 里可能已经写了 101 响应、也可能预读了客户端的首帧。
+	// 换成统计连接前必须把写缓冲冲出去、读缓冲接回来，否则握手数据会丢。
+	if err := conn.Flush(); err != nil {
+		log.Error().Caller().Err(err).Msg("flush hijacked connection")
+		return
+	}
+
+	var prefix []byte
+
+	if n := conn.Reader.Buffered(); n > 0 {
+		if peeked, _ := conn.Reader.Peek(n); peeked != nil {
+			prefix = append([]byte(nil), peeked...)
+		}
+	}
+
+	tc, rd := wrapDERPConn(netConn, prefix)
+	brw := newDERPBufio(rd, tc)
+	d.tailscaleDERP.Accept(req.Context(), tc, brw, netConn.RemoteAddr().String())
 }
 
 // DERPProbeHandler is the endpoint that js/wasm clients hit to measure

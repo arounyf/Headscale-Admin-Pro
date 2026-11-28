@@ -25,7 +25,9 @@ WORKDIR /src
 # `json:"sessionDuration,omitempty"`，这个限制随之解除，go.mod 也因此
 # 要求 1.27.3。升级 Go 版本前仍然先用 servertest 的 SSH 用例做哨兵。
 COPY headscale/go.mod headscale/go.sum ./
-RUN go mod download
+# GOPROXY 可以用 --build-arg 覆盖：CI 走官方，本机构建时传 goproxy.cn 更快。
+ARG GOPROXY=https://proxy.golang.org,direct
+RUN GOPROXY="$GOPROXY" go mod download
 
 COPY headscale/ ./
 
@@ -95,77 +97,54 @@ RUN VERSION=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | hea
 #
 # 导出的是 runner 的架构（CI 上是 linux/amd64），和镜像一致 —— 镜像本身也没做
 # 多架构。真要出多架构镜像时，这里得跟着改成每个平台各导一份。
+# 前端构建：Vue 3 + Element Plus，产物给运行阶段当内置前端
+FROM node:22-slim AS web-builder
+
+WORKDIR /web
+
+COPY frontend/package.json frontend/package-lock.json* ./
+
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN npm config set registry "$NPM_REGISTRY" && npm install --no-audit --no-fund
+
+# 面板版本号：根目录 VERSION 同步进前端构建，控制台「服务状态」显示它
+COPY VERSION ./VERSION
+
+COPY frontend/ ./
+RUN npm run build
+
 FROM scratch AS hs-binary
 COPY --from=hs-builder /headscale /headscale
 
-# 第二阶段：构建阶段
-FROM ubuntu:24.04 AS builder
-
-# 工作目录
-WORKDIR /init_data
-
-# 安装系统依赖（Ubuntu 24.04 自带 Python 3.12）
-RUN apt-get update && \
-    apt-get install --no-install-recommends -y \
-        python3-pip && \
-    apt-get clean && \
-    rm -rf /var/lib/apt/lists/*
-
-# 安装 Python 依赖
-RUN pip3 install --break-system-packages \
-    flask \
-    flask-wtf \
-    wtforms \
-    captcha \
-    psutil \
-    flask_login \
-    requests \
-    apscheduler \
-    ruamel.yaml \
-    email_validator \
-    waitress
-
-# 复制项目并初始化配置
-COPY . /init_data
-# 删掉 COPY 进来的 headscale/ 源码目录：它只在上面那个阶段有用，留下会被
-# init.sh 的 cp -r 带进 /app，也会顺带把源码暴露给运行时。
-RUN rm -rf /init_data/headscale && \
-    mv data-example.json data.json && \
-    mv config-example.yaml config.yaml && \
-    mv derp-example.yaml derp.yaml && \
-    sed -i 's/\r$//' init.sh && \
-    chmod u+x init.sh
-
-# 二进制放在 /init_data/headscale（而不是 /usr/bin）：init.sh 会把 /init_data/*
-# 拷进 /app，再 `cp headscale /usr/bin`。保持这个位置，init.sh 一行都不用改，
-# 12 和生产上「把新二进制 scp 到 /app/headscale 再重启」的升级方式也原样可用。
-# 必须放在上面 rm -rf 之后，否则会和同名的源码目录撞上。
-COPY --from=hs-builder /headscale /init_data/headscale
-
-# 第三阶段：运行阶段
+# 运行阶段：只跑 headscale，没有任何启动脚本。
+#
+# 首次启动的初始化由 headscale 自己做（cmd/headscale/cli/config_bootstrap.go）：
+# /etc/headscale 里没有 config.yaml 时，把 /etc/headscale-default 下的模板复制
+# 过去；日志除 stdout 外再写一份 /var/lib/headscale/headscale.log（面板的日志
+# 弹窗读它）。数据库迁移前的自动备份也在 hscontrol/db 里完成。
 FROM ubuntu:24.04
 
-# 工作目录
-WORKDIR /init_data
-
-# 安装运行时依赖（自带 Python3.12）
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
         ca-certificates \
-        tzdata \
-        net-tools \
-        iputils-ping \
-        iproute2 \
-        python3 && \
+        tzdata && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# 从构建阶段复制文件
-COPY --from=builder /init_data /init_data
-COPY --from=builder /usr/local/lib/python3.12/dist-packages /usr/local/lib/python3.12/dist-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=hs-builder /headscale /usr/local/bin/headscale
 
-ENV PYTHONUNBUFFERED=1
+# 出厂模板：只在 /etc/headscale 还没配置时被复制过去
+COPY config-example.yaml /etc/headscale-default/config.yaml
+COPY derp-example.yaml /etc/headscale-default/derp.yaml
+COPY acl-example.hujson /etc/headscale-default/acl.hujson
 
-# 启动
-CMD ["sh", "-c", "./init.sh 'python3 app.py'"]
+# 内置前端：/var/lib/headscale/web 为空时由 WebStatic 直接回落到这里
+COPY --from=web-builder /web/dist /web-dist
+
+RUN mkdir -p /var/lib/headscale /etc/headscale
+
+EXPOSE 8080
+EXPOSE 3478/udp
+
+ENTRYPOINT ["/usr/local/bin/headscale"]
+CMD ["serve"]

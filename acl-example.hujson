@@ -1,0 +1,18 @@
+{
+    "randomizeClientPort": true,
+    "groups": {
+        "group:admin": ["admin@"]
+    },
+    "acls": [
+        {
+            "action": "accept",
+            "src": ["autogroup:member"],
+            "dst": ["autogroup:self:*"]
+        },
+        {
+            "action": "accept",
+            "src": ["group:admin"],
+            "dst": ["autogroup:internet:*"]
+        }
+    ]
+}

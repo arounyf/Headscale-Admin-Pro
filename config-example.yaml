@@ -411,13 +411,9 @@ logtail:
 # firewall devices. See https://tailscale.com/kb/1181/firewalls/ for more information.
 # randomize_client_port has been moved to the ACL file (randomizeClientPort)
 
-# Admin URL for client registration redirects (optional).
-# When set, tailscale up --login-server will redirect to this URL.
-# Defaults to server_url when not set.
-admin_url: ""
+# admin_url 已废弃：节点注册页由 server_url/register/<id> 提供（面板自带）。
+# 如果旧配置里还留着 admin_url，删掉即可；留着会让注册链接指向旧地址。
 
-# Network interface for traffic statistics
-server_net: eth0
 
 # ===== Headscale-Admin-Pro 自定义配置 =====
 # 以下配置仅在 Admin-Pro 中使用，headscale 会忽略

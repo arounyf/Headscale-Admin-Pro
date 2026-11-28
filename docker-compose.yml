@@ -6,9 +6,7 @@ services:
     network_mode: host
     restart: unless-stopped  
     volumes:  
-      - ./app:/app
       - ./config:/etc/headscale
       - ./data:/var/lib/headscale
     environment:
       - TZ=Asia/Shanghai
-      - FLASK_DEBUG=False

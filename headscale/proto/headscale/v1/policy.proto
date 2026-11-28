@@ -16,6 +16,9 @@ message GetPolicyRequest {}
 message GetPolicyResponse {
   string policy = 1;
   google.protobuf.Timestamp updated_at = 2;
+  // Tags declared in the policy's tagOwners, sorted. SetTags only accepts
+  // these, so an editor can offer them instead of parsing the HuJSON text.
+  repeated string tags = 3;
 }
 
 message CheckPolicyRequest { string policy = 1; }

@@ -1297,6 +1297,36 @@ func (pm *PolicyManager) userMatchesOwner(user types.UserView, owner Owner) bool
 	}
 }
 
+// DeclaredTags returns the tags declared in b's tagOwners, sorted, without
+// touching the running policy. SetTags accepts exactly these, so an editor
+// can offer them as choices rather than scanning the HuJSON text.
+//
+// A policy that does not parse yields the parse error and no tags: callers
+// that only want to enrich a response should fall back to an empty list.
+func DeclaredTags(b []byte) ([]string, error) {
+	pol, err := unmarshalPolicy(b)
+	if err != nil {
+		return nil, err
+	}
+
+	if pol == nil {
+		return nil, nil
+	}
+
+	tags := make([]string, 0, len(pol.TagOwners))
+	for tag := range pol.TagOwners {
+		tags = append(tags, string(tag))
+	}
+
+	if len(tags) == 0 {
+		return nil, nil
+	}
+
+	slices.Sort(tags)
+
+	return tags, nil
+}
+
 // TagExists reports whether the given tag is defined in the policy.
 func (pm *PolicyManager) TagExists(tag string) bool {
 	if pm == nil {

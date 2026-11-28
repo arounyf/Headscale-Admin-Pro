@@ -3177,3 +3177,54 @@ func TestPeerRelayGrantMakesRelayVisible(t *testing.T) {
 		})
 	}
 }
+
+func TestDeclaredTags(t *testing.T) {
+	tests := []struct {
+		name    string
+		policy  string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name:   "tags come back sorted",
+			policy: `{"tagOwners": {"tag:srv": ["alice@"], "tag:ci": ["alice@"], "tag:db": ["alice@"]}}`,
+			want:   []string{"tag:ci", "tag:db", "tag:srv"},
+		},
+		{
+			name:   "no tagOwners means no tags",
+			policy: `{"groups": {"group:ops": ["alice@"]}}`,
+			want:   nil,
+		},
+		{
+			name:   "HuJSON comments and trailing commas are fine",
+			policy: "{\n  // 服务器\n  \"tagOwners\": {\"tag:srv\": [\"alice@\"],},\n}",
+			want:   []string{"tag:srv"},
+		},
+		{
+			name:    "a policy that does not parse is an error, not a panic",
+			policy:  `{"tagOwners": `,
+			want:    nil,
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := DeclaredTags([]byte(tt.policy))
+			if tt.wantErr {
+				require.Error(t, err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("empty policy", func(t *testing.T) {
+		got, err := DeclaredTags(nil)
+		require.NoError(t, err)
+		require.Empty(t, got)
+	})
+}

@@ -43,6 +43,11 @@ func initConfig() {
 		cfgFile = os.Getenv("HEADSCALE_CONFIG")
 	}
 
+	// 没指定配置文件时，首次启动用镜像内置模板生成默认配置（取代 init.sh）
+	if cfgFile == "" {
+		bootstrapDefaultConfig()
+	}
+
 	if cfgFile != "" {
 		err := types.LoadConfig(cfgFile, true)
 		if err != nil {
@@ -66,6 +71,21 @@ func initConfig() {
 	logFormat := viper.GetString("log.format")
 	if logFormat == types.JSONLogFormat {
 		log.Logger = log.Output(os.Stdout)
+	}
+
+	// 日志同时写 /var/lib/headscale/headscale.log：面板的「headscale 日志」
+	// 弹窗读的就是这个文件。以前是容器里的 init.sh 用 >> 重定向实现的，
+	// 现在由 headscale 自己多挂一个 writer，容器因此可以直接跑二进制。
+	// 目录不可写（比如本地开发）就只保留标准输出。
+	if !machineOutput {
+		logFile := os.Getenv("HEADSCALE_LOG_FILE")
+		if logFile == "" {
+			logFile = "/var/lib/headscale/headscale.log"
+		}
+
+		if f, err := os.OpenFile(logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil { //nolint:noinlineerr
+			log.Logger = log.Output(zerolog.MultiLevelWriter(os.Stdout, f))
+		}
 	}
 
 	disableUpdateCheck := viper.GetBool("disable_check_updates")

@@ -663,6 +663,198 @@ func (s *State) GetUserByName(name string) (*types.User, error) {
 	return s.db.GetUserByName(name)
 }
 
+// UserAdminFieldsByName 读取面板自定义列（密码哈希、角色、到期等）。
+// 这些列不在 types.User 上（AutoMigrate 不应看到它们），只能用原始 SQL 读。
+func (s *State) UserAdminFieldsByName(name string) (types.UserAdminFields, error) {
+	var f types.UserAdminFields
+
+	row := s.db.DB.Raw(
+		"SELECT COALESCE(password,''), COALESCE(expire,''), COALESCE(cellphone,''), "+
+			"COALESCE(role,''), COALESCE(enable,''), COALESCE(route,''), COALESCE(node,'') "+
+			"FROM users WHERE name = ? LIMIT 1",
+		name,
+	).Row()
+	if err := row.Scan(&f.Password, &f.Expire, &f.Cellphone, &f.Role, &f.Enable, &f.Route, &f.Node); err != nil {
+		return f, err
+	}
+
+	return f, nil
+}
+
+// ListLogs 读面板的 log 表（用户操作日志），按 id 倒序分页。
+// onlyUser 非 0 时只返回该用户的日志（普通用户/用户模式）。
+func (s *State) ListLogs(limit, offset int, onlyUser types.UserID, userName string) ([]map[string]any, int64, error) {
+	where := make([]string, 0, 2)
+	whereArgs := make([]any, 0, 2)
+
+	if onlyUser != 0 {
+		where = append(where, "l.user_id = ?")
+		whereArgs = append(whereArgs, onlyUser)
+	}
+
+	if userName != "" {
+		where = append(where, "u.name LIKE ?")
+		whereArgs = append(whereArgs, "%"+userName+"%")
+	}
+
+	base := "FROM log l LEFT JOIN users u ON u.id = l.user_id"
+	if len(where) > 0 {
+		base += " WHERE " + strings.Join(where, " AND ")
+	}
+
+	var total int64
+	if err := s.db.DB.Raw("SELECT COUNT(*) "+base, whereArgs...).Scan(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	rowsArgs := append(append([]any{}, whereArgs...), limit, offset)
+
+	rows, err := s.db.DB.Raw(
+		"SELECT l.id, COALESCE(u.name,''), l.content, l.created_at "+base+" ORDER BY l.id DESC LIMIT ? OFFSET ?",
+		rowsArgs...,
+	).Rows()
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	out := make([]map[string]any, 0, limit)
+
+	for rows.Next() {
+		var (
+			id        uint64
+			user      string
+			content   string
+			createdAt string
+		)
+		if err := rows.Scan(&id, &user, &content, &createdAt); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, map[string]any{
+			"id":         id,
+			"user":       user,
+			"content":    content,
+			"created_at": createdAt,
+		})
+	}
+
+	return out, total, rows.Err()
+}
+
+// UserLoginTimes 返回该用户「登录成功」日志的时间点，用户详情里的登录统计用。
+// created_at 在库里是新旧两种格式都有（RFC3339 / 裸墙钟），解析不了的跳过。
+func (s *State) UserLoginTimes(userID types.UserID) ([]time.Time, error) {
+	rows, err := s.db.DB.Raw(
+		"SELECT created_at FROM log WHERE user_id = ? AND content LIKE ? ORDER BY id DESC",
+		userID, "登录成功%",
+	).Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]time.Time, 0, 64)
+
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05"} {
+			if t, err := time.ParseInLocation(layout, raw, time.Local); err == nil {
+				out = append(out, t.Local())
+
+				break
+			}
+		}
+	}
+
+	return out, rows.Err()
+}
+
+// UserEmailExists 判断邮箱是否已被占用（注册时查重）。
+func (s *State) UserEmailExists(email string) (bool, error) {
+	var n int64
+
+	err := s.db.DB.Raw(
+		"SELECT COUNT(*) FROM users WHERE email = ? AND email != ''", email,
+	).Scan(&n).Error
+
+	return n > 0, err
+}
+
+// RecordLog 往面板的 log 表写一条操作日志。userID 为 nil 时写成 NULL
+// （登录失败、注册失败这类还没对应账号的记录）。
+func (s *State) RecordLog(userID *uint, content string) error {
+	var uid any
+	if userID != nil {
+		uid = *userID
+	}
+
+	return s.db.DB.Exec(
+		"INSERT INTO log (user_id, content, created_at) VALUES (?,?,?)",
+		uid, content, time.Now().Format(time.RFC3339),
+	).Error
+}
+
+// UpdateUserAdminColumns 只更新指定的自定义列（白名单），不碰 types.User 的列。
+// 面板的「停用/启用」「修改到期」等操作走这里。
+func (s *State) UpdateUserAdminColumns(userID types.UserID, updates map[string]string) error {
+	allowed := map[string]struct{}{
+		"password": {}, "expire": {}, "cellphone": {}, "role": {},
+		"enable": {}, "route": {}, "node": {},
+	}
+
+	var (
+		sets []string
+		args []any
+	)
+
+	for col, val := range updates {
+		if _, ok := allowed[col]; !ok {
+			return fmt.Errorf("不允许更新列 %q", col)
+		}
+		sets = append(sets, col+" = ?")
+		args = append(args, val)
+	}
+
+	if len(sets) == 0 {
+		return nil
+	}
+
+	args = append(args, userID)
+
+	return s.db.DB.Exec("UPDATE users SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...).Error
+}
+
+// AllUserAdminFields 返回 id -> 面板自定义列，供用户列表一次性取用。
+func (s *State) AllUserAdminFields() (map[uint]types.UserAdminFields, error) {
+	rows, err := s.db.DB.Raw(
+		"SELECT id, COALESCE(password,''), COALESCE(expire,''), COALESCE(cellphone,''), " +
+			"COALESCE(role,''), COALESCE(enable,''), COALESCE(route,''), COALESCE(node,'') FROM users",
+	).Rows()
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make(map[uint]types.UserAdminFields)
+
+	for rows.Next() {
+		var (
+			id uint
+			f  types.UserAdminFields
+		)
+		if err := rows.Scan(&id, &f.Password, &f.Expire, &f.Cellphone, &f.Role, &f.Enable, &f.Route, &f.Node); err != nil {
+			return nil, err
+		}
+		out[id] = f
+	}
+
+	return out, rows.Err()
+}
+
 // GetUserByOIDCIdentifier retrieves a user by their OIDC identifier.
 func (s *State) GetUserByOIDCIdentifier(id string) (*types.User, error) {
 	return s.db.GetUserByOIDCIdentifier(id)

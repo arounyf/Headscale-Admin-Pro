@@ -8,6 +8,12 @@ metadata:
   modified: 2026-09-25T15:01:11.902Z
 ---
 
+> **2026-11-28 架构变更**：Flask 后端已退役并归档到 `archive/flask-backend/`，
+> 面板后端并入 headscale 进程。容器里没有 `init.sh`，也不再挂载 `/app`；
+> 升级只需换镜像 tag，数据库迁移前的备份由 headscale 自己做
+> （`data/backups/<时间>/db.sqlite`）。下面描述的是变更之前的流程，
+> 仅作历史参考。
+
 `/root/Headscale-Admin-Pro` 部署到测试机的容器 `hs-admin` 时，
 **改模板和静态资源不需要 `docker restart`**：Flask 跑在 debug 模式，Jinja 的
 auto_reload 是开的，`rsync` 进 `/root/hs-admin/app/`（容器内 `/app`）之后刷新页面

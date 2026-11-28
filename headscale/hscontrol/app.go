@@ -532,9 +532,18 @@ func (h *Headscale) ensureUnixSocketIsAbsent() error {
 // header on outbound navigation. Cheap defense-in-depth for HTML surfaces.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/web/") {
+			log.Info().Str("path", r.URL.Path).Str("remote", r.RemoteAddr).Msg("web request")
+		}
 		h := w.Header()
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		// 面板前端用同源 iframe 组织页面；其他路径仍然禁止嵌入
+		if strings.HasPrefix(r.URL.Path, "/web/") || strings.HasPrefix(r.URL.Path, "/static/") {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+			h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		}
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		next.ServeHTTP(w, r)
@@ -571,7 +580,18 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Get("/health", h.HealthHandler)
 	r.Get("/version", h.VersionHandler)
 	r.Get("/key", h.KeyHandler)
-	r.Get("/register/{auth_id}", h.authProvider.RegisterHandler)
+	// 节点注册落地页：OIDC 走上游的授权流程；Web 认证模式用面板的注册页
+	// （未登录先跳登录，登录后自动把节点注册到当前用户名下）。
+	if _, isOIDC := h.authProvider.(*AuthProviderOIDC); isOIDC {
+		r.Get("/register/{auth_id}", h.authProvider.RegisterHandler)
+	} else {
+		r.Get("/register/{auth_id}", h.PanelRegisterPage)
+	}
+
+	r.Post("/api/reg", h.WebReg)
+	r.Get("/api/reg/config", h.WebRegConfig)
+	r.Post("/api/send_email_code", h.WebSendEmailCode)
+	r.Post("/api/forgot-password", h.WebForgotPassword)
 	r.Get("/auth/{auth_id}", h.authProvider.AuthHandler)
 
 	if provider, ok := h.authProvider.(*AuthProviderOIDC); ok {
@@ -606,7 +626,93 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Head("/machine/ping-response", h.PingResponseHandler)
 
 	r.Get("/favicon.ico", FaviconHandler)
-	r.Get("/", BlankHandler)
+	r.Get("/get_captcha", h.WebCaptcha)
+
+	// Web 前端：前后端分离后由 headscale 直接托管静态页和浏览器会话 API。
+	r.Get("/web", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/web/", http.StatusFound)
+	})
+	r.Handle("/web/*", h.WebStatic())
+	// 面板的页面引用 /static/...，和 /web 一起托管
+	r.Handle("/static/*", http.StripPrefix("/static/", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		http.FileServer(http.Dir(h.webRoot()+"/static")).ServeHTTP(w, req)
+	})))
+	r.Post("/api/web/login", h.WebLogin)
+	r.Post("/api/web/logout", h.WebLogout)
+	r.Get("/logout", h.WebLogoutPage)
+	r.Post("/logout", h.WebLogout)
+	r.Get("/api/web/me", h.WebMe)
+	r.Get("/api/web/users", h.WebUsers)
+	r.Get("/api/web/usage", h.WebUsage)
+	r.Get("/api/web/nodes", h.WebNodes)
+	r.Get("/api/web/preauthkeys", h.WebPreAuthKeys)
+	r.Post("/api/web/node/rename", h.WebNodeRename)
+	r.Post("/api/web/node/delete", h.WebNodeDelete)
+	r.Post("/api/web/node/tags", h.WebNodeTags)
+	r.Post("/api/web/node/routes", h.WebNodeRoutes)
+	r.Post("/api/web/preauthkey/create", h.WebPreAuthKeyCreate)
+	r.Post("/api/web/preauthkey/delete", h.WebPreAuthKeyDelete)
+	r.Post("/api/web/user/create", h.WebUserCreate)
+	r.Post("/api/web/user/delete", h.WebUserDelete)
+	r.Post("/api/web/user/rename", h.WebUserRename)
+	r.Post("/api/web/user/update", h.WebUserUpdate)
+	r.Get("/api/web/acl", h.WebACLGet)
+	r.Post("/api/web/acl", h.WebACLSet)
+	r.Get("/api/web/logs", h.WebLogs)
+	r.Get("/api/web/sysinfo", h.WebSysInfo)
+	r.Get("/api/web/settings", h.WebSettings)
+	r.Get("/api/web/derp_traffic", h.WebDerpTraffic)
+	r.Get("/api/web/derp_live", h.WebDerpLive)
+	r.Get("/api/web/user_stats", h.WebUserStats)
+
+	// 面板（Flask）页面的兼容接口
+	r.Get("/api/user/init_data", h.PanelInitData)
+	r.Get("/api/user/getUsers", h.PanelUsers)
+	r.Get("/api/node/getNodes", h.PanelNodes)
+	r.Get("/api/node/topNodes", h.PanelTopNodes)
+	r.Get("/api/system/info", h.PanelSystemInfo)
+	r.Get("/api/system/data_usage", h.PanelDataUsage)
+	r.Get("/api/set/headscale_status", h.PanelHeadscaleStatus)
+	r.Post("/api/set/restart_headscale", h.PanelRestartHeadscale)
+	r.Get("/api/set/headscale_log", h.PanelHeadscaleLog)
+	r.Post("/api/set/upset", h.PanelSetUpset)
+	r.Post("/api/set/upset_dns", h.PanelSetDNS)
+	r.Post("/api/set/user_mode", h.PanelUserMode)
+	r.Get("/api/set/settings", h.PanelSettings)
+	r.Post("/api/node/rename", h.PanelNodeRename)
+	r.Post("/api/node/delete", h.PanelNodeDelete)
+	r.Post("/api/node/node_info", h.PanelNodeInfo)
+	r.Post("/api/node/set_tags", h.PanelNodeSetTags)
+	r.Get("/api/node/tag_options", h.PanelTagOptions)
+	r.Post("/api/node/register", h.PanelNodeRegister)
+	r.Get("/api/route/getAllRoutes", h.PanelRoutes)
+	r.Post("/api/route/toggleRoute", h.PanelRouteToggle)
+	r.Post("/api/user/re_expire", h.PanelUserReExpire)
+	r.Post("/api/user/re_node", h.PanelUserReNode)
+	r.Post("/api/user/delUser", h.PanelUserDelete)
+	r.Post("/api/user/user_enable", h.PanelUserEnable)
+	r.Post("/api/user/route_enable", h.PanelUserRouteEnable)
+	// 前端 ACL 页用 $.post 拉取
+	r.Get("/api/acl/get_acl", h.PanelACLGet)
+	r.Post("/api/acl/get_acl", h.PanelACLGet)
+	r.Post("/api/acl/save_acl", h.PanelACLSave)
+	r.Post("/api/acl/reload", h.PanelACLReload)
+	r.Get("/api/preauthkey/getPreAuthKey", h.PanelPreAuthKeys)
+	r.Post("/api/preauthkey/addKey", h.PanelPreAuthKeyAdd)
+	r.Post("/api/preauthkey/delKey", h.PanelPreAuthKeyDel)
+	r.Get("/api/log/getLogs", h.PanelLogs)
+	r.Post("/password", h.PanelPassword)
+	// 面板页面用这个脚本拿时区偏移（倒计时解析时间用）
+	r.Get("/panel-tz.js", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript")
+		_, _ = w.Write([]byte(`window.PANEL_TZ_ISO = "+08:00";`))
+	})
+
+	// 根路径直接进 Web 后台
+	r.Get("/", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/web/", http.StatusFound)
+	})
 
 	return r
 }
@@ -616,6 +722,12 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 //nolint:gocyclo // complex server startup function
 func (h *Headscale) Serve() error {
 	var err error
+
+	// DERP 历史采样（每分钟一行，趋势图用）
+	go h.DerpHistoryLoop()
+
+	// DERP 实时速率采样（每 2 秒一次，仪表盘的实时流量图用）
+	go h.DerpLiveLoop()
 
 	capver.CanOldCodeBeCleanedUp()
 
@@ -846,7 +958,7 @@ func (h *Headscale) Serve() error {
 
 	httpServer := &http.Server{
 		Addr:        h.cfg.Addr,
-		Handler:     router,
+		Handler:     securityHeaders(router),
 		ReadTimeout: types.HTTPTimeout,
 
 		// Long polling should not have any timeout, this is overridden

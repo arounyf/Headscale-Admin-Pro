@@ -5,11 +5,13 @@ package hscontrol
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -575,6 +577,159 @@ func (api headscaleV1APIServer) ListNodes(
 	return &v1.ListNodesResponse{Nodes: response}, nil
 }
 
+// GetUsage 按用户汇总节点数据与 DERP 中继流量。
+//
+// 节点数据本来就在 state 里，DERP 的按客户端字节数在 DERP server 里，
+// 在这里一次算完，面板不需要分别调两个接口再自己拼。
+// derpTotalsByUser 读面板维护的累计状态文件，返回各用户的历史总收发。
+//
+// 状态文件由面板每分钟更新；不存在（旧部署）时退回当天的采样文件。
+func derpTotalsByUser() map[string][2]uint64 {
+	out := map[string][2]uint64{}
+
+	if b, err := os.ReadFile(derpStatePath); err == nil {
+		var st struct {
+			Users map[string]struct {
+				Sent uint64 `json:"sent"`
+				Recv uint64 `json:"recv"`
+			} `json:"users"`
+		}
+		if json.Unmarshal(b, &st) == nil {
+			for name, v := range st.Users {
+				out[name] = [2]uint64{v.Sent, v.Recv}
+			}
+		}
+	}
+
+	if len(out) == 0 {
+		return derpTodayByUser()
+	}
+
+	return out
+}
+
+// derpTodayByUser 读面板按天写的 DERP 采样文件，返回当天各用户的累计收发。
+// 状态文件生成之前的旧部署用它兜底。
+func derpTodayByUser() map[string][2]uint64 {
+	out := map[string][2]uint64{}
+
+	path := filepath.Join("/var/lib/headscale/derp-traffic", time.Now().Format("2006-01-02")+".jsonl")
+
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return out
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) == 0 {
+		return out
+	}
+
+	var last struct {
+		Users map[string]struct {
+			Sent uint64 `json:"sent"`
+			Recv uint64 `json:"recv"`
+		} `json:"users"`
+	}
+
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil {
+		return out
+	}
+
+	for name, v := range last.Users {
+		out[name] = [2]uint64{v.Sent, v.Recv}
+	}
+
+	return out
+}
+
+func (api headscaleV1APIServer) GetUsage(
+	ctx context.Context,
+	request *v1.GetUsageRequest,
+) (*v1.GetUsageResponse, error) {
+	nodes := nodesToProto(api.h.state, api.h.state.ListNodes())
+
+	type usage struct {
+		online, total, routes uint64
+		derpSent, derpRecv    uint64
+	}
+
+	byUser := make(map[string]*usage)
+	nodeUser := make(map[string]string)
+
+	for _, node := range nodes {
+		name := "未知用户"
+		if node.User != nil && node.User.Name != "" {
+			name = node.User.Name
+		}
+
+		u := byUser[name]
+		if u == nil {
+			u = &usage{}
+			byUser[name] = u
+		}
+
+		u.total++
+		if node.Online {
+			u.online++
+		}
+		u.routes += uint64(len(node.ApprovedRoutes))
+		nodeUser[node.NodeKey] = name
+	}
+
+	if api.h.DERPServer != nil {
+		for nodeKey, traffic := range api.h.DERPServer.ClientTrafficSnapshot() {
+			name, ok := nodeUser[nodeKey]
+			if !ok {
+				continue
+			}
+
+			byUser[name].derpSent += traffic.Sent
+			byUser[name].derpRecv += traffic.Recv
+		}
+	}
+
+	// 进程内的快照只有「本进程、今天」的字节数，状态文件里才是跨重启、
+	// 跨天一直累加的总量。有状态文件就以它为准；旧部署没有状态文件时，
+	// derpTotalsByUser 会退回今天的采样文件。
+	for name, v := range derpTotalsByUser() {
+		u := byUser[name]
+		if u == nil {
+			continue
+		}
+		if v[0] > u.derpSent {
+			u.derpSent = v[0]
+		}
+		if v[1] > u.derpRecv {
+			u.derpRecv = v[1]
+		}
+	}
+
+	names := make([]string, 0, len(byUser))
+	for name := range byUser {
+		names = append(names, name)
+	}
+
+	sort.Slice(names, func(i, j int) bool {
+		return byUser[names[i]].online > byUser[names[j]].online
+	})
+
+	resp := &v1.GetUsageResponse{Users: make([]*v1.UserUsage, 0, len(names))}
+	for _, name := range names {
+		u := byUser[name]
+		resp.Users = append(resp.Users, &v1.UserUsage{
+			Name:        name,
+			OnlineNodes: u.online,
+			Nodes:       u.total,
+			Routes:      u.routes,
+			DerpSent:    u.derpSent,
+			DerpRecv:    u.derpRecv,
+		})
+	}
+
+	return resp, nil
+}
+
 func nodesToProto(state *state.State, nodes views.Slice[types.NodeView]) []*v1.Node {
 	response := make([]*v1.Node, nodes.Len())
 	for index, node := range nodes.All() {
@@ -714,6 +869,11 @@ func (api headscaleV1APIServer) GetPolicy(
 	_ context.Context,
 	_ *v1.GetPolicyRequest,
 ) (*v1.GetPolicyResponse, error) {
+	var (
+		policyData string
+		updatedAt  *timestamppb.Timestamp
+	)
+
 	switch api.h.cfg.Policy.Mode {
 	case types.PolicyModeDB:
 		p, err := api.h.state.GetPolicy()
@@ -721,10 +881,8 @@ func (api headscaleV1APIServer) GetPolicy(
 			return nil, fmt.Errorf("loading ACL from database: %w", err)
 		}
 
-		return &v1.GetPolicyResponse{
-			Policy:    p.Data,
-			UpdatedAt: timestamppb.New(p.UpdatedAt),
-		}, nil
+		policyData = p.Data
+		updatedAt = timestamppb.New(p.UpdatedAt)
 	case types.PolicyModeFile:
 		// Read the file and return the contents as-is.
 		absPath := util.AbsolutePathFromConfigPath(api.h.cfg.Policy.Path)
@@ -740,10 +898,28 @@ func (api headscaleV1APIServer) GetPolicy(
 			return nil, fmt.Errorf("reading policy from file: %w", err)
 		}
 
-		return &v1.GetPolicyResponse{Policy: string(b)}, nil
+		policyData = string(b)
+	default:
+		return nil, fmt.Errorf("no supported policy mode found in configuration, policy.mode: %q", api.h.cfg.Policy.Mode)
 	}
 
-	return nil, fmt.Errorf("no supported policy mode found in configuration, policy.mode: %q", api.h.cfg.Policy.Mode)
+	// The declared tags are a parsed view of the same bytes. A policy that
+	// does not parse must not fail GetPolicy — it is often read precisely to
+	// find out what is wrong — so an unparseable one simply yields no tags.
+	tags, err := policyv2.DeclaredTags([]byte(policyData))
+	if err != nil {
+		log.Warn().
+			Err(err).
+			Msg("policy does not parse; returning no declared tags")
+
+		tags = nil
+	}
+
+	return &v1.GetPolicyResponse{
+		Policy:    policyData,
+		UpdatedAt: updatedAt,
+		Tags:      tags,
+	}, nil
 }
 
 func (api headscaleV1APIServer) SetPolicy(

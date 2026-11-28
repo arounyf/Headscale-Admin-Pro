@@ -806,6 +806,29 @@
         ]
       }
     },
+    "/api/v1/usage": {
+      "get": {
+        "summary": "--- Usage start ---\n按用户汇总节点数据与今日 DERP 中继流量，面板首页直接消费。",
+        "operationId": "HeadscaleService_GetUsage",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetUsageResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "HeadscaleService"
+        ]
+      }
+    },
     "/api/v1/user": {
       "get": {
         "operationId": "HeadscaleService_ListUsers",
@@ -1283,6 +1306,25 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tags declared in the policy's tagOwners, sorted. SetTags only accepts\nthese, so an editor can offer them instead of parsing the HuJSON text."
+        }
+      }
+    },
+    "v1GetUsageResponse": {
+      "type": "object",
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1UserUsage"
+          }
         }
       }
     },
@@ -1600,6 +1642,35 @@
         },
         "profilePicUrl": {
           "type": "string"
+        }
+      }
+    },
+    "v1UserUsage": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "onlineNodes": {
+          "type": "string",
+          "format": "uint64"
+        },
+        "nodes": {
+          "type": "string",
+          "format": "uint64"
+        },
+        "routes": {
+          "type": "string",
+          "format": "uint64"
+        },
+        "derpSent": {
+          "type": "string",
+          "format": "uint64",
+          "title": "今日（本地时区）的 DERP 中继收发字节"
+        },
+        "derpRecv": {
+          "type": "string",
+          "format": "uint64"
         }
       }
     }

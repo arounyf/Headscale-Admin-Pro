@@ -2,8 +2,8 @@
 # 所以此前 .git / docs / CLAUDE.md / LICENSE 一路被 COPY . /init_data 带进镜像，
 # 再被 init.sh 的 cp -r 带进 /app）。
 #
-# 千万不要排除：init.sh（Dockerfile 要 chmod、容器要执行）、
-# *-example.json / *-example.yaml（Dockerfile 要 mv 成运行时配置）。
+# 千万不要排除：*-example.yaml / acl-example.hujson（Dockerfile 要把它们放到
+# /etc/headscale-default，headscale 首次启动时复制成运行时配置）。
 
 .git
 .github
@@ -50,3 +50,13 @@ headscale/mkdocs.yml
 headscale/.goreleaser.yml
 headscale/.dockerignore
 headscale/Makefile
+
+# Web 前端模板（LayuiAdmin 商业授权，不进镜像）
+headscale/web/
+
+# 已退役的 Flask 面板代码（只作参考，不进镜像）
+archive/
+
+# Vue 前端依赖（构建时在镜像里装）
+frontend/node_modules
+frontend/dist
