@@ -1821,7 +1821,14 @@ func (h *Headscale) WebStatic() http.Handler {
 				return
 			}
 		}
-		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		// 带内容 hash 的静态资源可以长期缓存；index.html 和其余入口保持
+		// 不缓存，保证换版本后能立刻拿到新的入口。
+		if strings.HasPrefix(name, "assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		}
+
 		fs.ServeHTTP(w, r)
 	}))
 }
