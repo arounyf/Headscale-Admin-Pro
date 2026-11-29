@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/juanfont/headscale/hscontrol/types"
 	"github.com/juanfont/headscale/hscontrol/util"
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/viper"
 	"github.com/tailscale/squibble"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -1169,14 +1171,20 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 		return nil
 	})
 
-	// 迁移前自动备份：数据库里记的版本和当前二进制不一致，说明要做升级迁移。
-	// 以前这一步在容器的 init.sh 里做，面板退役后收进 headscale 自己。
-	// 备份失败只记日志、不阻断启动（和旧行为一致），但会明确说出来。
+	// 迁移前自动备份：数据库里的版本和二进制不一致，或者构建信息变了（只换面板
+	// 但 headscale 版本没动），都算一次升级。备份失败只记日志、不阻断启动。
 	if cfg.Database.Type == types.DatabaseSqlite {
+		dataDir := filepath.Dir(cfg.Database.Sqlite.Path)
+
+		upgrade := panelBuildChanged(dataDir)
 		if stored, verr := getDatabaseVersion(dbConn); verr == nil && stored != "" &&
 			stored != types.GetVersionInfo().Version && !isDev(types.GetVersionInfo().Version) {
-			if err := backupSQLiteBeforeMigration(dbConn, cfg.Database.Sqlite.Path); err != nil { //nolint:noinlineerr
-				log.Error().Err(err).Str("stored", stored).Msg("backup before migration failed")
+			upgrade = true
+		}
+
+		if upgrade {
+			if err := backupBeforeMigration(dbConn, cfg.Database.Sqlite.Path); err != nil { //nolint:noinlineerr
+				log.Error().Err(err).Msg("backup before migration failed")
 			}
 		}
 	}
@@ -1198,6 +1206,10 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 				err,
 			)
 		}
+	}
+
+	if cfg.Database.Type == types.DatabaseSqlite {
+		writePanelBuildMarker(filepath.Dir(cfg.Database.Sqlite.Path))
 	}
 
 	// Validate that the schema ends up in the expected state.
@@ -1370,25 +1382,173 @@ func openDB(cfg types.DatabaseConfig) (*gorm.DB, error) {
 	)
 }
 
-// backupSQLiteBeforeMigration 用 VACUUM INTO 生成一份一致的数据库快照，
-// 放到数据库同目录的 backups/<时间>/ 下。升级失败时可以直接拿它回滚。
-func backupSQLiteBeforeMigration(db *gorm.DB, path string) error {
-	dir := filepath.Join(filepath.Dir(path), "backups", time.Now().Format("20060102_150405"))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+// panelBuildMarkerName 记录上一次成功启动时的构建信息。只看数据库里的
+// headscale 版本，会漏掉「headscale 版本没变、只换了面板代码」的升级。
+const panelBuildMarkerName = "panel-build.json"
+
+type panelBuild struct {
+	Version   string `json:"version"`
+	Commit    string `json:"commit"`
+	BuildTime string `json:"buildTime"`
+}
+
+func currentPanelBuild() panelBuild {
+	info := types.GetVersionInfo()
+
+	return panelBuild{
+		Version:   info.Version,
+		Commit:    info.Commit,
+		BuildTime: info.BuildTime,
+	}
+}
+
+// panelBuildChanged 返回 true 表示数据目录里的构建信息和当前二进制不一致，
+// 说明换过镜像。标记文件不存在或读不出来时按「没换过」处理，避免每次启动
+// 都备份；解析失败按「换过」处理，宁可多备一次。
+func panelBuildChanged(dataDir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dataDir, panelBuildMarkerName))
+	if err != nil {
+		return false
+	}
+
+	var previous panelBuild
+	if err := json.Unmarshal(raw, &previous); err != nil {
+		return true
+	}
+
+	return previous != currentPanelBuild()
+}
+
+func writePanelBuildMarker(dataDir string) {
+	b, err := json.MarshalIndent(currentPanelBuild(), "", "  ")
+	if err != nil {
+		return
+	}
+
+	if err := os.WriteFile(filepath.Join(dataDir, panelBuildMarkerName), b, 0o600); err != nil {
+		log.Warn().Err(err).Msg("writing panel build marker failed")
+	}
+}
+
+// backupBeforeMigration 在数据库版本不一致、即将执行升级迁移前，把运行目录整体
+// 快照到 data/backup/<YYYYMMDDHHMMSS>/：
+//
+//	config/   /etc/headscale 的副本（含 config.yaml / derp.yaml / acl.hujson 等）
+//	data/     /var/lib/headscale 的副本（不含 backup、backups 和数据库文件）
+//
+// 数据库用 VACUUM INTO 单独导出到 data/db.sqlite，保证快照一致；其余文件按原
+// 权限复制。升级失败时把 config/ 和 data/ 拷回去即可。
+func backupBeforeMigration(db *gorm.DB, path string) error {
+	// 内存库或还没落盘的库没有可备份的文件；也避免把 "." 当成数据目录。
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+
+	dataDir := filepath.Dir(path)
+	root := filepath.Join(dataDir, "backup", time.Now().Format("20060102150405"))
+	destData := filepath.Join(root, "data")
+
+	if err := os.MkdirAll(destData, 0o755); err != nil {
 		return fmt.Errorf("creating backup dir: %w", err)
 	}
 
-	dest := filepath.Join(dir, "db.sqlite")
+	destDB := filepath.Join(destData, "db.sqlite")
 
 	// VACUUM INTO 不接受占位符参数，路径里的单引号要自己转义
-	quoted := strings.ReplaceAll(dest, "'", "''")
+	quoted := strings.ReplaceAll(destDB, "'", "''")
 	if err := db.Exec("VACUUM INTO '" + quoted + "'").Error; err != nil {
 		return fmt.Errorf("vacuum into backup: %w", err)
 	}
 
-	log.Info().Str("path", dest).Msg("database backed up before migration")
+	if err := copyTree(dataDir, destData, func(rel string) bool {
+		switch rel {
+		case "backup", "backups", "db.sqlite", "db.sqlite-wal", "db.sqlite-shm":
+			return false
+		}
+
+		return true
+	}); err != nil {
+		return fmt.Errorf("copying data dir: %w", err)
+	}
+
+	// 配置目录来自 -c/--config 指定的文件；没有配置文件时只备份 data。
+	if cfgFile := viper.ConfigFileUsed(); cfgFile != "" {
+		cfgDir := filepath.Dir(cfgFile)
+		if cfgDir != "." && cfgDir != string(os.PathSeparator) {
+			if err := copyTree(cfgDir, filepath.Join(root, "config"), nil); err != nil {
+				return fmt.Errorf("copying config dir: %w", err)
+			}
+		}
+	}
+
+	log.Info().Str("path", root).Msg("backed up before migration")
 
 	return nil
+}
+
+// copyTree 把 src 下的内容复制到 dst；keep 只对顶层项生效，返回 false 时整项跳过。
+func copyTree(src, dst string, keep func(rel string) bool) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+
+		if keep != nil && !strings.Contains(rel, string(os.PathSeparator)) && !keep(rel) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+
+			return nil
+		}
+
+		target := filepath.Join(dst, rel)
+
+		switch {
+		case info.IsDir():
+			return os.MkdirAll(target, info.Mode().Perm()|0o700)
+		case info.Mode()&os.ModeSymlink != 0:
+			link, lerr := os.Readlink(path) //nolint:noinlineerr
+			if lerr != nil {
+				return lerr
+			}
+
+			return os.Symlink(link, target)
+		case info.Mode().IsRegular():
+			return copyFile(path, target, info.Mode().Perm())
+		default:
+			// 设备、socket 等不备份
+			return nil
+		}
+	})
+}
+
+func copyFile(src, dst string, mode os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+
+		return err
+	}
+
+	return out.Close()
 }
 
 func runMigrations(cfg types.DatabaseConfig, dbConn *gorm.DB, migrations *gormigrate.Gormigrate) error {

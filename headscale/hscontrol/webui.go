@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"math"
 	"math/big"
 	"net"
@@ -2071,9 +2072,8 @@ func (h *Headscale) WebCaptcha(w http.ResponseWriter, r *http.Request) {
 
 // ---------- 注册（节点落地页 + 用户自助注册） ----------
 
-// panelConfigScalars 读 config.yaml 的顶层标量键。面板把 open_user_reg、
-// default_reg_days 这类配置写在 headscale 配置文件顶层，headscale 自己不认
-// （viper 忽略未知键），但面板要靠它们。
+// panelConfigScalars 读 config.yaml 的顶层标量键。面板设置已经独立到
+// panel_settings.yaml，这里只用来判断设置页提交的 server_url 有没有真的变化。
 func panelConfigScalars() map[string]string {
 	out := map[string]string{}
 
@@ -2110,20 +2110,19 @@ func panelFirstNonEmpty(values ...string) string {
 
 // panelRegConfig 返回（是否开放注册，默认到期天数，默认节点数）。
 func panelRegConfig() (bool, int, int) {
-	cfg := panelConfigScalars()
 	settings := readPanelSettings()
 
-	open := panelFirstNonEmpty(settings["OPEN_USER_REG"], cfg["open_user_reg"]) == "on"
+	open := settings["OPEN_USER_REG"] == "on"
 
 	days := 7
-	if v := panelFirstNonEmpty(settings["DEFAULT_REG_DAYS"], cfg["default_reg_days"]); v != "" {
+	if v := settings["DEFAULT_REG_DAYS"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			days = n
 		}
 	}
 
 	nodes := 3
-	if v := panelFirstNonEmpty(settings["DEFAULT_NODE_COUNT"], cfg["default_node_count"]); v != "" {
+	if v := settings["DEFAULT_NODE_COUNT"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			nodes = n
 		}
@@ -2132,27 +2131,401 @@ func panelRegConfig() (bool, int, int) {
 	return open, days, nodes
 }
 
-func panelWriteResultPage(w http.ResponseWriter, title, detail string, ok bool) {
-	color := "#16baaa"
+// panelResultTitleEN / panelResultDetailEN 给失败页的已知中文文案提供英文。
+// 未知的（例如 headscale 返回的英文错误）原样输出。
+func panelResultTitleEN(title string) string {
+	switch title {
+	case "节点注册失败":
+		return "Node registration failed"
+	case "节点不存在":
+		return "Node not found"
+	}
 
-	icon := "&#10004;"
-	if !ok {
-		color = "#F56C6C"
-		icon = "&#10006;"
+	return title
+}
+
+func panelResultDetailEN(detail string) string {
+	switch detail {
+	case "该节点不存在或无权查看":
+		return "This node does not exist, or you do not have access."
+	case "无效的节点 ID":
+		return "Invalid node ID."
+	}
+
+	const prefix = "已超过该用户的节点数量限制（"
+	if strings.HasPrefix(detail, prefix) && strings.HasSuffix(detail, " 台）") {
+		n := strings.TrimSuffix(strings.TrimPrefix(detail, prefix), " 台）")
+
+		return "Node limit exceeded for this user (" + n + " nodes)."
+	}
+
+	return detail
+}
+
+func panelWriteResultPage(w http.ResponseWriter, title, detail string, ok bool) {
+	dotClass := "dot-fail"
+	icon := `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>`
+	iconClass := "error-ico"
+
+	if ok {
+		dotClass = "dot-ok"
+		icon = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"></path></svg>`
+		iconClass = "error-ico success"
+	}
+
+	titleEn := panelResultTitleEN(title)
+	detailEn := panelResultDetailEN(detail)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+
+	_, _ = fmt.Fprintf(w, `<!doctype html>
+<html lang="zh-CN" data-title-zh="%s" data-title-en="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s</title>
+<script>
+(function(){
+  var lang='zh',theme=null;
+  try{lang=localStorage.getItem('hs-lang')==='en'?'en':'zh';theme=localStorage.getItem('hs-theme');}catch(e){}
+  var dark=theme?theme==='dark':!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark',dark);
+  document.documentElement.lang=lang==='en'?'en':'zh-CN';
+  window.__hsLang=lang;
+})();
+</script>
+<style>
+:root{--bg:#f7f7f8;--card:#fff;--text:#1f2328;--muted:#6b7280;--red:#ef4444;--green:#22c55e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:min(560px,calc(100vw - 32px));margin:0 auto;padding:56px 0 72px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:34px}
+.logo{width:34px;height:34px;border-radius:9px;display:block}
+.brand-name{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.dot{margin-left:auto;width:10px;height:10px;border-radius:999px;flex:none}
+.dot-fail{background:var(--red);box-shadow:0 0 0 4px rgba(239,68,68,.12)}
+.dot-ok{background:var(--green);box-shadow:0 0 0 4px rgba(34,197,94,.12)}
+.card{background:var(--card);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 10px 30px rgba(0,0,0,.05);padding:40px 28px;text-align:center}
+.error-ico{width:56px;height:56px;border-radius:999px;background:#fef2f2;color:var(--red);display:grid;place-items:center;margin:0 auto 18px}
+.error-ico.success{background:#f0fdf4;color:var(--green)}
+.error-title{font-size:20px;font-weight:650;margin-bottom:8px;word-break:break-word}
+.error-detail{color:var(--muted);font-size:13.5px;line-height:1.7;word-break:break-word;max-width:430px;margin:0 auto}
+html.dark{--bg:#0f1115;--card:#171a21;--text:#e8eaed;--muted:#9aa0a6}
+html.dark .error-ico{background:rgba(239,68,68,.12)}
+html.dark .error-ico.success{background:rgba(34,197,94,.12)}
+</style></head>
+<body><div class="wrap">
+<div class="top"><img class="logo" src="/web/favicon.svg" alt=""><div class="brand"><div class="brand-name">异地组网</div><div class="brand-sub">Headscale Admin Pro</div></div><span class="dot %s"></span></div>
+<div class="card">
+  <div class="%s">%s</div>
+  <div class="error-title" data-zh="%s" data-en="%s">%s</div>
+  <div class="error-detail" data-zh="%s" data-en="%s">%s</div>
+</div>
+</div>
+<script>
+(function(){
+  var en = window.__hsLang === 'en';
+  document.querySelectorAll('[data-zh]').forEach(function(el){
+    var v = en ? el.getAttribute('data-en') : el.getAttribute('data-zh');
+    if (v != null) el.textContent = v;
+  });
+  var title = document.documentElement.getAttribute(en ? 'data-title-en' : 'data-title-zh');
+  if (title) document.title = title;
+})();
+</script>
+</body></html>`,
+		html.EscapeString(title), html.EscapeString(titleEn), html.EscapeString(title),
+		dotClass, iconClass, icon,
+		html.EscapeString(title), html.EscapeString(titleEn), html.EscapeString(title),
+		html.EscapeString(detail), html.EscapeString(detailEn), html.EscapeString(detail))
+}
+
+type panelNodeSuccessData struct {
+	ID          uint64
+	Name        string
+	Hostname    string
+	IP          string
+	User        string
+	OS          string
+	OSVersion   string
+	Client      string
+	Expiry      string
+	IPv4        string
+	IPv6        string
+	ShortDomain string
+	FQDN        string
+	Tags        string
+	Routes      string
+	Online      bool
+}
+
+// panelWriteNodeSuccessPage 是节点注册成功页。布局参考 Tailscale Web 客户端的
+// 设备页；语言和夜间模式跟随面板（localStorage 的 hs-lang / hs-theme）。
+func panelWriteNodeSuccessPage(w http.ResponseWriter, d panelNodeSuccessData) {
+	nodeName := d.Name
+	if nodeName == "" {
+		nodeName = d.Hostname
+	}
+	if nodeName == "" {
+		nodeName = "新节点"
+	}
+
+	statusZh, statusEn := "已注册", "Registered"
+	if d.Online {
+		statusZh, statusEn = "已连接", "Connected"
+	}
+
+	row := func(zhLabel, enLabel, value string, copyable bool) string {
+		if strings.TrimSpace(value) == "" {
+			value = "-"
+		}
+
+		copyBtn := ""
+		if copyable && value != "-" {
+			copyBtn = `<button class="copy" type="button" onclick="copyText(this)" data-copy="` +
+				html.EscapeString(value) + `" data-zh="复制" data-en="Copy">复制</button>`
+		}
+
+		return `<div class="drow"><span class="dk" data-zh="` + html.EscapeString(zhLabel) +
+			`" data-en="` + html.EscapeString(enLabel) + `">` + html.EscapeString(zhLabel) +
+			`</span><span class="dv">` + html.EscapeString(value) + copyBtn + `</span></div>`
+	}
+
+	osText := strings.TrimSpace(d.OS + " " + d.OSVersion)
+
+	expiryRow := row("到期时间", "Key expiry", d.Expiry, false)
+	if d.Expiry == "" {
+		expiryRow = `<div class="drow"><span class="dk" data-zh="到期时间" data-en="Key expiry">到期时间</span><span class="dv"><span data-zh="永不过期" data-en="No expiry">永不过期</span></span></div>`
+	}
+
+	generalRows := row("所属用户", "Owner", d.User, false) +
+		row("机器名", "Machine name", d.Hostname, true) +
+		row("操作系统", "OS", osText, false) +
+		row("节点 ID", "ID", strconv.FormatUint(d.ID, 10), true) +
+		row("Tailscale 版本", "Tailscale version", d.Client, false) +
+		expiryRow
+
+	addressRows := row("Tailscale IPv4", "Tailscale IPv4", d.IPv4, true) +
+		row("Tailscale IPv6", "Tailscale IPv6", d.IPv6, true) +
+		row("短域名", "Short domain", d.ShortDomain, true) +
+		row("完整域名", "Full domain", d.FQDN, true)
+
+	extraCard := ""
+	if d.Tags != "" || d.Routes != "" {
+		extraCard = `<div class="card section-card"><div class="section-label" data-zh="标签与路由" data-en="Tags & routes">标签与路由</div>` +
+			row("标签", "Tags", d.Tags, false) + row("已批准路由", "Approved routes", d.Routes, false) + `</div>`
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 
 	_, _ = fmt.Fprintf(w, `<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s</title>
-<link href="/static/layui/css/layui.css" rel="stylesheet">
-<style>body{background:#f2f2f2} .hs-box{max-width:420px;margin:120px auto;background:#fff;border-radius:4px;padding:36px 32px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.06)}
-.hs-ico{font-size:44px;color:%s;line-height:1} h2{font-weight:400;font-size:20px;margin:16px 0 8px} p{color:#666;word-break:break-all;margin-bottom:24px}</style>
-</head><body><div class="hs-box"><div class="hs-ico">%s</div><h2>%s</h2><p>%s</p>
-<a class="layui-btn layui-btn-normal" href="/web/">返回控制台</a></div></body></html>`,
-		title, color, icon, title, detail)
+<html lang="zh-CN" data-title-zh="节点注册成功" data-title-en="Node registered"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>节点注册成功</title>
+<script>
+(function(){
+  var lang='zh',theme=null;
+  try{lang=localStorage.getItem('hs-lang')==='en'?'en':'zh';theme=localStorage.getItem('hs-theme');}catch(e){}
+  var dark=theme?theme==='dark':!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark',dark);
+  document.documentElement.lang=lang==='en'?'en':'zh-CN';
+  window.__hsLang=lang;
+})();
+</script>
+<style>
+:root{--bg:#f7f7f8;--card:#fff;--text:#1f2328;--muted:#6b7280;--line:#ececee;--blue:#1a73e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{width:min(560px,calc(100vw - 32px));margin:0 auto;padding:56px 0 72px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:34px}
+.logo{width:34px;height:34px;border-radius:9px;display:block}
+.brand-name{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.brand-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.ok-dot{margin-left:auto;width:10px;height:10px;border-radius:999px;background:#22c55e;flex:none;box-shadow:0 0 0 4px rgba(34,197,94,.12)}
+.eyebrow{margin:0 0 10px;color:var(--muted);font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+.card{background:var(--card);border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 10px 30px rgba(0,0,0,.05);overflow:hidden}
+.device{display:flex;align-items:center;gap:12px;padding:16px 18px}
+.ico{width:38px;height:38px;border-radius:999px;background:#f3f4f6;display:grid;place-items:center;color:#111;flex:none}
+.main{flex:1;min-width:0}
+.name{font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{margin-top:3px;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.dot{width:7px;height:7px;border-radius:999px;background:#22c55e;flex:none}
+.ip{display:flex;align-items:center;gap:6px;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chev{color:#9ca3af;font-size:15px}
+.line{height:1px;background:var(--line);margin:0 18px}
+.meta{display:flex;justify-content:space-between;gap:12px;padding:13px 18px;font-size:13.5px}
+.meta .k{color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase}
+.link{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--blue);font-size:14px;cursor:pointer;padding:8px 0;font-family:inherit}
+.link .chev{color:var(--blue)}
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--blue);font-size:14px;text-decoration:none;cursor:pointer;margin:2px 0 12px}
+.back:hover{text-decoration:underline}
+.title{font-size:26px;font-weight:650;letter-spacing:-.02em;margin:0 0 24px}
+.section-card{padding:16px 18px;margin-top:14px}
+.section-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+.drow{display:flex;gap:16px;font-size:13.5px;line-height:1.7;padding:2px 0}
+.drow .dk{width:140px;flex:none;color:var(--muted)}
+.drow .dv{color:var(--text);word-break:break-all}
+.copy{border:0;background:none;color:var(--blue);cursor:pointer;font-size:12.5px;padding:0 0 0 6px;font-family:inherit}
+.copy:hover{text-decoration:underline}
+.section{margin-top:26px}
+.row{display:flex;align-items:center;gap:12px;padding:16px 18px;text-decoration:none;color:inherit}
+.row .arrow{margin-left:auto;color:#9ca3af;font-size:18px}
+.row .t{font-size:14.5px;font-weight:600}
+.row .d{margin-top:3px;color:var(--muted);font-size:12.5px}
+html.dark{--bg:#0f1115;--card:#171a21;--text:#e8eaed;--muted:#9aa0a6;--line:#262a33;--blue:#8ab4f8}
+html.dark .ico{background:#22262f;color:#e8eaed}
+html.dark .chev{color:#6b7280}
+</style></head>
+<body><div class="wrap">
+<div class="top"><img class="logo" src="/web/favicon.svg" alt=""><div class="brand"><div class="brand-name">异地组网</div><div class="brand-sub">Headscale Admin Pro</div></div><span class="ok-dot"></span></div>
+
+<div id="view-success">
+<p class="eyebrow" data-zh="节点注册成功" data-en="Node registered">节点注册成功</p>
+<div class="card">
+  <div class="device">
+    <div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></div>
+    <div class="main"><div class="name">%s</div><div class="status"><span class="dot"></span><span data-zh="%s" data-en="%s">%s</span></div></div>
+    <div class="ip">%s</div>
+  </div>
+  <div class="line"></div>
+  <div class="meta"><span class="k" data-zh="所属用户" data-en="Owner">所属用户</span><span>%s</span></div>
+</div>
+<button class="link" type="button" onclick="showDetails()"><span data-zh="查看节点详情" data-en="View device details">查看节点详情</span><span class="chev">→</span></button>
+
+<p class="eyebrow section" data-zh="接下来" data-en="Next steps">接下来</p>
+<div class="card">
+  <a class="row" href="/web/#/nodes"><div><div class="t" data-zh="管理节点" data-en="Manage nodes">管理节点</div><div class="d" data-zh="修改节点名、标签，审批路由" data-en="Rename nodes, edit tags and approve routes">修改节点名、标签，审批路由</div></div><span class="arrow">→</span></a>
+  <div class="line"></div>
+  <a class="row" href="/web/"><div><div class="t" data-zh="返回控制台" data-en="Back to console">返回控制台</div><div class="d" data-zh="用户、节点、路由和密钥的总览" data-en="Overview of users, nodes, routes and keys">用户、节点、路由和密钥的总览</div></div><span class="arrow">→</span></a>
+</div>
+</div>
+
+<div id="view-details" hidden>
+<a class="back" href="#" onclick="showSuccess(event)"><span data-zh="← 返回 " data-en="← Back to ">← 返回 </span><span>%s</span></a>
+<h1 class="title" data-zh="节点详情" data-en="Device details">节点详情</h1>
+<div class="card">
+  <div class="device">
+    <div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg></div>
+    <div class="main"><div class="name">%s</div><div class="status"><span class="dot"></span><span data-zh="%s" data-en="%s">%s</span></div></div>
+    <div class="ip">%s</div>
+  </div>
+</div>
+<div class="card section-card"><div class="section-label" data-zh="常规" data-en="General">常规</div>%s</div>
+<div class="card section-card"><div class="section-label" data-zh="地址" data-en="Addresses">地址</div>%s</div>
+%s
+</div>
+</div>
+<script>
+function syncView() {
+  const details = location.hash === '#details';
+  document.getElementById('view-success').hidden = details;
+  document.getElementById('view-details').hidden = !details;
+}
+function showDetails() {
+  location.hash = 'details';
+  syncView();
+  window.scrollTo(0, 0);
+}
+function showSuccess(e) {
+  if (e) e.preventDefault();
+  history.replaceState(null, '', location.pathname + location.search);
+  syncView();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', syncView);
+window.addEventListener('popstate', syncView);
+syncView();
+function applyLang() {
+  var en = window.__hsLang === 'en';
+  document.querySelectorAll('[data-zh]').forEach(function(el){
+    var v = en ? el.getAttribute('data-en') : el.getAttribute('data-zh');
+    if (v != null) el.textContent = v;
+  });
+  var title = document.documentElement.getAttribute(en ? 'data-title-en' : 'data-title-zh');
+  if (title) document.title = title;
+}
+applyLang();
+function copyText(btn) {
+  const text = btn.getAttribute('data-copy') || '';
+  if (!text) return;
+  const en = window.__hsLang === 'en';
+  const done = () => {
+    btn.textContent = en ? 'Copied' : '已复制';
+    setTimeout(() => { btn.textContent = en ? 'Copy' : '复制'; }, 1200);
+  };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(fallback);
+  } else {
+    fallback();
+  }
+}
+</script>
+</body></html>`,
+		html.EscapeString(nodeName), statusZh, statusEn, statusZh, html.EscapeString(d.IP), html.EscapeString(d.User),
+		html.EscapeString(nodeName), html.EscapeString(nodeName), statusZh, statusEn, statusZh, html.EscapeString(d.IP),
+		generalRows, addressRows, extraCard)
+}
+
+// panelRegisteredAuthIDs 记录本进程内 authID 对应的节点 ID。
+// 注册成功后会跳到 /register/done/<id>；如果用户又打开旧的 authID 地址，
+// 这里直接送回成功页，避免重复消费 authID 报 "node not found"。
+var panelRegisteredAuthIDs sync.Map
+
+// panelNodeSuccessData 把节点 proto 转成成功页需要的字段。
+func (h *Headscale) panelNodeSuccessData(userName string, n *v1.Node) panelNodeSuccessData {
+	data := panelNodeSuccessData{User: userName}
+	if n == nil {
+		return data
+	}
+
+	data.ID = n.GetId()
+	data.Name = n.GetGivenName()
+	data.Hostname = n.GetName()
+	data.Online = n.GetOnline()
+	data.Expiry = panelTS(n.GetExpiry())
+	data.Tags = strings.Join(n.GetTags(), ", ")
+	data.Routes = strings.Join(n.GetApprovedRoutes(), ", ")
+
+	if host := n.GetHostInfo(); host != nil {
+		data.OS = host.GetOs()
+		data.OSVersion = host.GetOsVersion()
+		data.Client = host.GetIpnVersion()
+	}
+
+	for _, addr := range n.GetIpAddresses() {
+		if strings.Contains(addr, ":") {
+			data.IPv6 = addr
+		} else {
+			data.IPv4 = addr
+		}
+	}
+
+	data.ShortDomain = data.Name
+	if data.ShortDomain == "" {
+		data.ShortDomain = data.Hostname
+	}
+
+	if h.cfg.DNSConfig.MagicDNS && h.cfg.DNSConfig.BaseDomain != "" && data.ShortDomain != "" {
+		data.FQDN = data.ShortDomain + "." + h.cfg.DNSConfig.BaseDomain
+	}
+
+	if data.IPv4 != "" {
+		data.IP = data.IPv4
+	} else {
+		data.IP = data.IPv6
+	}
+
+	return data
 }
 
 // PanelRegisterPage GET /register/{auth_id}
@@ -2161,6 +2534,12 @@ func panelWriteResultPage(w http.ResponseWriter, title, detail string, ok bool) 
 // 这里保留面板原来的体验：未登录先去登录，登录后自动把节点注册到当前用户名下。
 func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 	authID := chi.URLParam(r, "auth_id")
+
+	if nodeID, ok := panelRegisteredAuthIDs.Load(authID); ok {
+		http.Redirect(w, r, fmt.Sprintf("/register/done/%d", nodeID), http.StatusSeeOther)
+
+		return
+	}
 
 	user, ok := h.webSessionUser(r)
 	if !ok {
@@ -2200,14 +2579,54 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ip := ""
-	if n := resp.GetNode(); n != nil && len(n.GetIpAddresses()) > 0 {
-		ip = n.GetIpAddresses()[0]
+	data := h.panelNodeSuccessData(user.Name, resp.GetNode())
+
+	h.recordAudit(&user.ID, "node.register", data.IP, "success", "节点注册成功。节点IP："+data.IP, webClientIP(r))
+
+	// 跳到一个不消费 authID 的稳定地址，刷新变成重新渲染而不是再次注册。
+	if data.ID > 0 {
+		panelRegisteredAuthIDs.Store(authID, data.ID)
+		http.Redirect(w, r, fmt.Sprintf("/register/done/%d", data.ID), http.StatusSeeOther)
+
+		return
 	}
 
-	h.recordAudit(&user.ID, "node.register", ip, "success", "节点注册成功。节点IP："+ip, webClientIP(r))
+	panelWriteNodeSuccessPage(w, data)
+}
 
-	panelWriteResultPage(w, "节点注册成功", "节点 IP："+ip, true)
+// PanelRegisterDone GET /register/done/{node_id}
+// 注册成功后的稳定页面；刷新只重新渲染，不会再次消费 authID。
+func (h *Headscale) PanelRegisterDone(w http.ResponseWriter, r *http.Request) {
+	ctx, ok := h.panelCtx(r)
+	if !ok {
+		http.Redirect(w, r,
+			"/web/login.html?redirect="+url.QueryEscape(r.URL.RequestURI()),
+			http.StatusFound)
+
+		return
+	}
+
+	id, err := strconv.ParseUint(chi.URLParam(r, "node_id"), 10, 64)
+	if err != nil {
+		panelWriteResultPage(w, "节点不存在", "无效的节点 ID", false)
+
+		return
+	}
+
+	node, ok := h.state.GetNodeByID(types.NodeID(id))
+	if !ok || !ctx.showUser(node.UserID().Get()) {
+		panelWriteResultPage(w, "节点不存在", "该节点不存在或无权查看", false)
+
+		return
+	}
+
+	proto := node.Proto()
+	userName := ctx.user.Name
+	if proto.GetUser() != nil && proto.GetUser().GetName() != "" {
+		userName = proto.GetUser().GetName()
+	}
+
+	panelWriteNodeSuccessPage(w, h.panelNodeSuccessData(userName, proto))
 }
 
 // WebReg POST /api/reg —— 用户自助注册（面板登录页的「注册账号」）。

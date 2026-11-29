@@ -672,6 +672,9 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Get("/health", h.HealthHandler)
 	r.Get("/version", h.VersionHandler)
 	r.Get("/key", h.KeyHandler)
+	// 注册成功后的稳定地址：刷新只重新渲染，不会再次消费 authID。
+	r.Get("/register/done/{node_id}", h.PanelRegisterDone)
+
 	// 节点注册落地页：OIDC 走上游的授权流程；Web 认证模式用面板的注册页
 	// （未登录先跳登录，登录后自动把节点注册到当前用户名下）。
 	if _, isOIDC := h.authProvider.(*AuthProviderOIDC); isOIDC {
@@ -814,6 +817,11 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 //nolint:gocyclo // complex server startup function
 func (h *Headscale) Serve() error {
 	var err error
+
+	// 面板设置独立存放在 data/panel_settings.yaml；不存在时写入默认值。
+	if err := ensurePanelSettings(); err != nil {
+		log.Warn().Err(err).Msg("initialising panel settings failed")
+	}
 
 	// DERP 历史采样（每分钟一行，趋势图用）
 	go h.DerpHistoryLoop()

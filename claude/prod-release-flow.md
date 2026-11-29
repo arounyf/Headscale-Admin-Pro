@@ -55,7 +55,7 @@
 ~/hs-admin/data   -> /var/lib/headscale   db.sqlite + headscale.log
 ```
 
-端口归属两台一致：**8080 = headscale，5000 = 面板**。生产前面还有 nginx 占 80/443。
+端口归属两台一致：**8080 = headscale + 面板**（v5.8 起面板并入同一进程，5000 不再使用）。生产前面还有 nginx 占 80/443。
 
 生产补充事实（2026-09-28 实测）：
 

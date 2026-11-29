@@ -12,25 +12,13 @@ import (
 //
 // 设置页的「记录登录 IP」开关决定登录/注册/找回密码的日志里是否带上来
 // 源 IP。只记录地址本身，不再查询归属地（外部 API 已移除）。
-//
-// 老部署的配置里可能只有 IP_API_SOURCE（none / tianapi / ipapi），
-// 没有新开关时按它兼容：none 关闭，其余视为开启。
 func panelIPLogEnabled() bool {
-	settings := readPanelSettings()
-
-	if v := strings.TrimSpace(settings["IP_LOG_ENABLED"]); v != "" {
-		return v == "on" || v == "true" || v == "1"
-	}
-
-	legacy := strings.ToLower(strings.TrimSpace(panelFirstNonEmpty(
-		settings["IP_API_SOURCE"],
-		panelConfigScalars()["ip_api_source"],
-	)))
-	if legacy == "" {
+	v := strings.TrimSpace(readPanelSettings()["IP_LOG_ENABLED"])
+	if v == "" {
 		return true
 	}
 
-	return legacy != "none"
+	return v == "on" || v == "true" || v == "1"
 }
 
 // recordAudit 写一条结构化审计：动作、对象、结果、来源 IP 和人类可读描述。

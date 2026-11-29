@@ -657,6 +657,17 @@ func (api headscaleV1APIServer) GetUsage(
 	byUser := make(map[string]*usage)
 	nodeUser := make(map[string]string)
 
+	// 先把所有用户放进来，没有节点的用户也要显示（全新安装的 admin 就是
+	// 这种情况）；节点循环只负责往对应的用户名下累加。
+	users, err := api.h.state.ListAllUsers()
+	if err != nil {
+		return nil, fmt.Errorf("listing users for usage: %w", err)
+	}
+
+	for _, user := range users {
+		byUser[user.Name] = &usage{}
+	}
+
 	for _, node := range nodes {
 		name := "未知用户"
 		if node.User != nil && node.User.Name != "" {

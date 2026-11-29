@@ -1,0 +1,85 @@
+package db
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestPanelBuildChanged(t *testing.T) {
+	dir := t.TempDir()
+
+	if panelBuildChanged(dir) {
+		t.Fatal("missing marker should not count as an upgrade")
+	}
+
+	raw, err := json.Marshal(currentPanelBuild())
+	if err != nil {
+		t.Fatalf("marshalling build info: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, panelBuildMarkerName), raw, 0o600); err != nil {
+		t.Fatalf("writing marker: %v", err)
+	}
+	if panelBuildChanged(dir) {
+		t.Fatal("same build should not count as an upgrade")
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, panelBuildMarkerName), []byte(`{"version":"v0.0.1-hs"}`), 0o600); err != nil {
+		t.Fatalf("writing old marker: %v", err)
+	}
+	if !panelBuildChanged(dir) {
+		t.Fatal("different build should count as an upgrade")
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, panelBuildMarkerName), []byte(`not json`), 0o600); err != nil {
+		t.Fatalf("writing corrupt marker: %v", err)
+	}
+	if !panelBuildChanged(dir) {
+		t.Fatal("corrupt marker should count as an upgrade")
+	}
+}
+
+func TestCopyTreeSkipsExcludedTopLevel(t *testing.T) {
+	src := t.TempDir()
+	dst := t.TempDir()
+
+	write := func(rel, content string) {
+		t.Helper()
+
+		path := filepath.Join(src, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("creating %s: %v", rel, err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("writing %s: %v", rel, err)
+		}
+	}
+
+	write("keep/a.txt", "a")
+	write("backup/b.txt", "b")
+	write("backups/c.txt", "c")
+	write("db.sqlite", "db")
+
+	err := copyTree(src, dst, func(rel string) bool {
+		switch rel {
+		case "backup", "backups", "db.sqlite":
+			return false
+		}
+
+		return true
+	})
+	if err != nil {
+		t.Fatalf("copyTree: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(dst, "keep", "a.txt")); err != nil {
+		t.Errorf("kept file missing: %v", err)
+	}
+
+	for _, skipped := range []string{"backup", "backups", "db.sqlite"} {
+		if _, err := os.Stat(filepath.Join(dst, skipped)); !os.IsNotExist(err) {
+			t.Errorf("%s should have been skipped, stat err: %v", skipped, err)
+		}
+	}
+}

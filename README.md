@@ -32,12 +32,15 @@ docker-compose up -d
 1. 访问 `http://ip:8080`，在「注册账号」页创建用户名为 **admin** 的账号。该账号
    自动成为管理员，其余注册用户为普通用户。
 
-   前端资源位于容器的 `/var/lib/headscale/web`（宿主机 `~/hs-admin/data/web`），
-   升级清空 `/app` 不影响。该目录为空时需将发布包的 `web/` 放入，否则 8080 只提供
-   接口，没有管理页面。
+   前端已内置在镜像的 `/web-dist`，开箱即可访问。若要使用自定义前端，把构建产物
+   放到 `/var/lib/headscale/web`（宿主机 `~/hs-admin/data/web`），该目录存在
+   `index.html` 时优先使用。
 
 2. 在「设置」中配置 server url、网卡等参数。输入框失焦后自动保存，DNS 修改后需
    重启 Headscale 生效。
+
+   面板自身的设置（注册开关、默认节点数、SMTP 等）保存在
+   `~/hs-admin/data/panel_settings.yaml`，由设置页维护，不写在 `config.yaml` 里。
 
    server url 为客户端访问 Headscale 的地址，局域网可填 `http://192.168.1.10:8080`，
    配置反向代理后可填 `https://hs.example.com`。默认值 `http://<你的域名>:8080`
@@ -47,12 +50,21 @@ docker-compose up -d
    该项对应配置文件 `~/hs-admin/config/config.yaml` 中的 `server_url`，在设置页保存
    时同步写入。
 
-3. 配置 DERP 中转服务器，配置文件为 `~/hs-admin/config/config.yaml`。
+3. DERP 默认只使用官方中继（`derp.urls`），开箱可用，不需要额外配置，容器没有
+   HTTPS 也能正常启动。
+
+   面板的 DERP 流量统计只覆盖内置 DERP。需要自建中继或查看流量时，在
+   `~/hs-admin/config/config.yaml` 的 `derp.server` 里把 `enabled` 改成 `true`，
+   并确保 `server_url` 是客户端可访问的 HTTPS 地址、放行 `3478/udp`；否则保持
+   默认的官方 DERP 即可。
 
 4. 建议在前面套一层 Nginx 做 HTTPS，示例见 `nginx-example.conf`。面板检测到
    HTTPS（直连 TLS，或 Nginx 传入 `X-Forwarded-Proto: https`）会给会话 Cookie
    加 `Secure`；反向代理没传这个头时，请确保 `server_url` 是 https 地址。
    面板的写接口会校验请求 Origin，会话 Cookie 使用 `SameSite=Strict`。
+
+   套了反代后，把反代地址写进 `config.yaml` 的 `trusted_proxies`（例如
+   `127.0.0.1/32`），否则面板和审计日志记录到的都是反代 IP，不是客户端真实地址。
 
 # 项目结构
 
@@ -116,10 +128,17 @@ docker compose up -d
 启动时的行为：
 
 - 首次部署且 `/etc/headscale/config.yaml` 不存在：复制镜像内的 config、derp、
-  acl.hujson 配置；
-- 升级且数据库版本与二进制版本不一致：备份数据库至
-  `data/backups/<时间>/db.sqlite` 后执行迁移；
+  acl.hujson 配置，并生成默认的 `data/panel_settings.yaml`；
+- 升级（数据库版本或构建信息与上次启动不一致）：先把 `config/` 和 `data/`
+  （不含 `backup/`）快照到 `data/backup/<时间>/`，再执行数据库迁移；
 - 版本一致：直接启动。
+
+是否升级看两处：数据库里记录的 headscale 版本，以及 `data/panel-build.json`
+里上次启动的构建信息。换过镜像就会触发备份。
+
+从 v5.7 升级时面板设置不迁移，会使用默认值，需要在「设置」页重新配置注册开关、
+SMTP 等。`config.yaml` 里的 `open_user_reg`、`smtp_*`、`ip_api_source` 等旧键
+不再读取，可以删掉。
 
 升级后可检查日志：
 
@@ -130,14 +149,27 @@ docker logs hs-admin | grep -E 'backed up before migration|starting headscale'
 Headscale 仅允许单次升级一个 minor（如 `v0.29.7` → `v0.29.8`）。跨多个 minor 会
 被拒绝启动，需按提示逐级升级。
 
-迁移备份保存在 `data/backups/<时间>/`，不会自动清理。回滚步骤：将 compose 中的
-镜像改回旧版本，恢复对应数据库后启动。
+升级备份保存在 `data/backup/<时间>/`，不会自动清理，目录结构为：
+
+```text
+data/backup/20261129002104/
+├── config/     # 升级前的 /etc/headscale
+└── data/       # 升级前的 /var/lib/headscale
+    └── db.sqlite
+```
+
+回滚步骤：将 compose 中的镜像改回旧版本，恢复数据库（需要的话连同配置）后启动。
 
 ```bash
 cd ~/hs-admin
 docker compose down
-cp data/backups/<时间>/db.sqlite data/db.sqlite
+
+cp data/backup/<时间>/data/db.sqlite data/db.sqlite
 rm -f data/db.sqlite-wal data/db.sqlite-shm
+
+# 可选：连配置一起回滚
+cp -a data/backup/<时间>/config/. config/
+
 docker compose up -d
 ```
 

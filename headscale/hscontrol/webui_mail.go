@@ -23,34 +23,29 @@ import (
 //
 // 配置沿用面板原来的键（SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASSWORD /
 // SMTP_FROM / SMTP_FROM_NAME / SMTP_SSL / EMAIL_VERIFY_REG），存在
-// /var/lib/headscale/panel_settings.json，旧配置在 config.yaml 顶层的同名
-// 小写键也认。
+// /var/lib/headscale/panel_settings.yaml。
 
 func panelEmailVerifyEnabled() bool {
-	cfg := panelConfigScalars()
-	settings := readPanelSettings()
-
-	return panelFirstNonEmpty(settings["EMAIL_VERIFY_REG"], cfg["email_verify_reg"]) == "on"
+	return readPanelSettings()["EMAIL_VERIFY_REG"] == "on"
 }
 
 func panelSMTPConfig() (host string, port int, user, pass, from, fromName string, useSSL bool) {
 	settings := readPanelSettings()
-	cfg := panelConfigScalars()
 
-	host = panelFirstNonEmpty(settings["SMTP_HOST"], cfg["smtp_host"])
-	user = panelFirstNonEmpty(settings["SMTP_USER"], cfg["smtp_user"])
-	pass = panelFirstNonEmpty(settings["SMTP_PASSWORD"], cfg["smtp_password"])
-	from = panelFirstNonEmpty(settings["SMTP_FROM"], cfg["smtp_from"], user)
-	fromName = panelFirstNonEmpty(settings["SMTP_FROM_NAME"], cfg["smtp_from_name"])
+	host = settings["SMTP_HOST"]
+	user = settings["SMTP_USER"]
+	pass = settings["SMTP_PASSWORD"]
+	from = panelFirstNonEmpty(settings["SMTP_FROM"], user)
+	fromName = settings["SMTP_FROM_NAME"]
 
 	port = 465
-	if v := panelFirstNonEmpty(settings["SMTP_PORT"], cfg["smtp_port"]); v != "" {
+	if v := settings["SMTP_PORT"]; v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			port = n
 		}
 	}
 
-	useSSL = panelFirstNonEmpty(settings["SMTP_SSL"], cfg["smtp_ssl"]) != "off"
+	useSSL = settings["SMTP_SSL"] != "off"
 
 	return host, port, user, pass, from, fromName, useSSL
 }

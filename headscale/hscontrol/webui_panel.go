@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/scrypt"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"gopkg.in/yaml.v3"
 
 	v1 "github.com/juanfont/headscale/gen/go/headscale/v1"
 	"github.com/juanfont/headscale/hscontrol/types"
@@ -546,10 +547,22 @@ func (h *Headscale) PanelNodeInfo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	shortDomain := protoNode.GetGivenName()
+	if shortDomain == "" {
+		shortDomain = protoNode.GetName()
+	}
+
+	fqdn := ""
+	if h.cfg.DNSConfig.MagicDNS && h.cfg.DNSConfig.BaseDomain != "" && shortDomain != "" {
+		fqdn = shortDomain + "." + h.cfg.DNSConfig.BaseDomain
+	}
+
 	row := map[string]any{
+		"id": id, "online": protoNode.GetOnline(), "expiry": panelTS(protoNode.GetExpiry()),
 		"name": protoNode.GetGivenName(), "hostname": protoNode.GetName(),
 		"userName": userName, "userEmail": userEmail, "isTagged": node.IsTagged(),
 		"tags": protoNode.GetTags(), "ipv4": ipv4, "ipv6": ipv6,
+		"shortDomain": shortDomain, "fqdn": fqdn,
 		"Client": host.GetIpnVersion(), "OS": host.GetOs(), "OSVersion": host.GetOsVersion(),
 		"Distro": host.GetDistro(), "DistroVersion": host.GetDistroVersion(),
 		"Machine": host.GetMachine(), "DeviceModel": host.GetDeviceModel(), "GoVersion": host.GetGoVersion(),
@@ -1994,7 +2007,9 @@ func werkzeugScryptHash(password string) (string, error) {
 
 // ---------------- 设置 ----------------
 
-const panelSettingsPath = "/var/lib/headscale/panel_settings.json"
+// 面板自己的设置，和 headscale 的 config.yaml 分开存储：headscale 的代码不读
+// 这个文件，只有面板的设置页、注册和发信逻辑会用到。
+var panelSettingsPath = "/var/lib/headscale/panel_settings.yaml"
 
 var panelSettingsKeys = []string{
 	"SERVER_URL",
@@ -2036,18 +2051,49 @@ func readPanelSettings() map[string]string {
 		return out
 	}
 
-	_ = json.Unmarshal(b, &out)
+	_ = yaml.Unmarshal(b, &out)
 
 	return out
 }
 
+const panelSettingsHeader = "# 面板设置，headscale 不读取；由「设置」页自动保存。\n"
+
 func writePanelSettings(settings map[string]string) error {
-	b, err := json.MarshalIndent(settings, "", "  ")
+	b, err := yaml.Marshal(settings)
 	if err != nil {
 		return err
 	}
 
-	return os.WriteFile(panelSettingsPath, b, 0o600)
+	return os.WriteFile(panelSettingsPath, append([]byte(panelSettingsHeader), b...), 0o600)
+}
+
+// panelSettingsDefaults 是全新安装的出厂值。open_user_reg 必须为 on，否则
+// WebReg 会把所有注册都拒掉，连第一个 admin 都建不出来。
+func panelSettingsDefaults() map[string]string {
+	return map[string]string{
+		"DEFAULT_NODE_COUNT": "3",
+		"DEFAULT_REG_DAYS":   "7",
+		"EMAIL_VERIFY_REG":   "off",
+		"IP_LOG_ENABLED":     "on",
+		"OPEN_USER_REG":      "on",
+	}
+}
+
+// ensurePanelSettings 保证面板设置文件存在。已有文件不动；没有就写默认值。
+// 从 v5.7 升级时 config.yaml 里的旧面板键不再读取，设置会回到默认值，
+// 由用户在「设置」页重新配置。
+func ensurePanelSettings() error {
+	if _, err := os.Stat(panelSettingsPath); err == nil {
+		return nil
+	}
+
+	if err := writePanelSettings(panelSettingsDefaults()); err != nil {
+		return err
+	}
+
+	log.Info().Str("path", panelSettingsPath).Msg("created default panel settings")
+
+	return nil
 }
 
 // PanelSettings GET /api/set/settings —— 给设置页填充当前值。
@@ -2063,29 +2109,32 @@ func (h *Headscale) PanelSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	settings := readPanelSettings()
-	cfg := panelConfigScalars()
 
-	// panel_settings.json 优先，其次 config.yaml 顶层的同名小写键 ——
-	// 老部署的配置在 config.yaml 里，不能因为换了存储位置就读成空。
-	get := func(key, cfgKey string) string {
-		return panelFirstNonEmpty(settings[key], cfg[cfgKey])
+	// 服务地址保存到 config.yaml，但当前进程仍在用启动时加载的值。
+	// 设置页显示文件里的值（保存后刷新不会变回去），另外告诉前端是否
+	// 还没重启生效。
+	runningServerURL := h.cfg.ServerURL
+	savedServerURL := strings.TrimSpace(panelConfigScalars()["server_url"])
+	if savedServerURL == "" {
+		savedServerURL = runningServerURL
 	}
 
 	data := map[string]any{
-		"serverUrl":        h.cfg.ServerURL,
-		"defaultRegDays":   get("DEFAULT_REG_DAYS", "default_reg_days"),
-		"defaultNodeCount": get("DEFAULT_NODE_COUNT", "default_node_count"),
-		"openUserReg":      get("OPEN_USER_REG", "open_user_reg") == "on",
+		"serverUrl":        savedServerURL,
+		"serverUrlPending": savedServerURL != runningServerURL,
+		"defaultRegDays":   settings["DEFAULT_REG_DAYS"],
+		"defaultNodeCount": settings["DEFAULT_NODE_COUNT"],
+		"openUserReg":      settings["OPEN_USER_REG"] == "on",
 		"userMode":         ctx.userMode,
 		"ipLogEnabled":     panelIPLogEnabled(),
-		"emailVerifyReg":   get("EMAIL_VERIFY_REG", "email_verify_reg") == "on",
-		"smtpHost":         get("SMTP_HOST", "smtp_host"),
-		"smtpPort":         get("SMTP_PORT", "smtp_port"),
-		"smtpUser":         get("SMTP_USER", "smtp_user"),
-		"smtpPassword":     get("SMTP_PASSWORD", "smtp_password"),
-		"smtpFrom":         get("SMTP_FROM", "smtp_from"),
-		"smtpFromName":     get("SMTP_FROM_NAME", "smtp_from_name"),
-		"smtpSsl":          get("SMTP_SSL", "smtp_ssl") != "off",
+		"emailVerifyReg":   settings["EMAIL_VERIFY_REG"] == "on",
+		"smtpHost":         settings["SMTP_HOST"],
+		"smtpPort":         settings["SMTP_PORT"],
+		"smtpUser":         settings["SMTP_USER"],
+		"smtpPassword":     settings["SMTP_PASSWORD"],
+		"smtpFrom":         settings["SMTP_FROM"],
+		"smtpFromName":     settings["SMTP_FROM_NAME"],
+		"smtpSsl":          settings["SMTP_SSL"] != "off",
 		"magicDns":         h.cfg.DNSConfig.MagicDNS,
 		"baseDomain":       h.cfg.DNSConfig.BaseDomain,
 		"nameservers":      h.cfg.DNSConfig.Nameservers.Global,
