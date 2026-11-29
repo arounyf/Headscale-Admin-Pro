@@ -2592,6 +2592,10 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 
 	h.recordAudit(&user.ID, "node.register", data.IP, "success", "节点注册成功。节点IP："+data.IP, webClientIP(r))
 
+	// 从节点注册流程进来的会话，注册成功后进入后台按普通用户视角展示，
+	// 避免管理员看到全量数据。顶部的「用户视图」开关可以切回。
+	h.setWebSessionMode(w, r, uint(user.ID), "user")
+
 	// 跳到一个不消费 authID 的稳定地址，刷新变成重新渲染而不是再次注册。
 	if data.ID > 0 {
 		panelRegisteredAuthIDs.Store(authID, data.ID)
