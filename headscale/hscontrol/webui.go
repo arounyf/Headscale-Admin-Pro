@@ -2842,7 +2842,22 @@ var (
 func webClientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+
+	// 放在 nginx 后面时 RemoteAddr 是代理地址（私网或回环），真实客户端 IP
+	// 在 X-Real-IP / X-Forwarded-For 里。公网直连时不信任这些头，避免伪造
+	// 审计日志和登录失败锁定的键。
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" && net.ParseIP(xri) != nil {
+			return xri
+		}
+
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" && net.ParseIP(first) != nil {
+				return first
+			}
+		}
 	}
 
 	return host
