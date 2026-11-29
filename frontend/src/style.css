@@ -308,21 +308,23 @@ body {
 .login-page {
   min-height: 100%;
   display: flex;
-  background: #fff;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
 }
 
 .login-left {
   flex: 1;
   background:
-    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.22), transparent 60%),
-    radial-gradient(700px 520px at 88% 95%, rgba(180, 141, 243, 0.2), transparent 55%),
-    linear-gradient(160deg, #eef3ff 0%, #f6f8ff 55%, #f3f0ff 100%);
+    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.16), transparent 62%),
+    radial-gradient(700px 520px at 88% 95%, rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.14), transparent 58%);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 40px;
   position: relative;
+  z-index: 1;
   overflow: hidden;
 }
 
@@ -339,7 +341,14 @@ body {
   width: 260px;
   height: 260px;
   border-radius: 40% 60% 55% 45% / 45% 40% 60% 55%;
-  background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.18), rgba(180, 141, 243, 0.16));
+  background: rgba(255, 255, 255, 0.32);
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 24px 60px rgba(var(--primary-rgb), 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -378,14 +387,14 @@ body {
 .login-slogan {
   font-size: 22px;
   font-weight: 600;
-  color: #1f2d3d;
+  color: var(--text);
   letter-spacing: -0.01em;
   z-index: 1;
 }
 
 .login-slogan-sub {
   margin-top: 8px;
-  color: #8a94a6;
+  color: var(--text-3);
   font-size: 13px;
   z-index: 1;
 }
@@ -397,6 +406,13 @@ body {
   align-items: center;
   justify-content: center;
   padding: 40px;
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-left: 1px solid var(--border);
 }
 
 .login-form {
@@ -431,7 +447,12 @@ body {
 
 @media (max-width: 900px) {
   .login-left { display: none; }
-  .login-right { width: 100%; }
+  .login-right {
+    width: 100%;
+    border-left: 0;
+    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 74%, transparent);
+  }
 }
 
 /* ===== 页面切换 ===== */
@@ -552,17 +573,21 @@ html.dark .el-textarea.is-disabled .el-textarea__inner {
 }
 html.dark .el-pagination .el-select__wrapper { background-color: #111823; }
 
-html.dark .login-page { background: #0d121b; }
+html.dark .login-page { background: var(--bg); }
 html.dark .login-left {
   background:
-    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.16), transparent 60%),
-    radial-gradient(700px 520px at 88% 95%, rgba(180, 141, 243, 0.14), transparent 55%),
-    linear-gradient(160deg, #101725 0%, #0d121b 55%, #12101c 100%);
+    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.16), transparent 62%),
+    radial-gradient(700px 520px at 88% 95%, rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.14), transparent 58%);
 }
 html.dark .login-left::before { opacity: 0.35; }
 html.dark .login-slogan { color: var(--text); }
 html.dark .login-slogan-sub { color: var(--text-3); }
-html.dark .login-art { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
+html.dark .login-art {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow:
+    0 24px 60px rgba(var(--primary-rgb), 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
 html.dark .captcha-img { filter: brightness(0.92); }
 
 html.dark .el-dialog { background: var(--surface); }

@@ -102,6 +102,7 @@ export function applyTheme() {
   s.setProperty('--primary-2', t.darkColor)
   s.setProperty('--primary-rgb', hexToRgb(t.base).join(', '))
   s.setProperty('--accent-2', t.second)
+  s.setProperty('--accent-2-rgb', hexToRgb(t.second).join(', '))
   s.setProperty('--el-color-primary', t.base)
 
   for (const n of [3, 5, 7, 8, 9]) {

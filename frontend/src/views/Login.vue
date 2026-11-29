@@ -1,5 +1,6 @@
 <template>
   <div class="login-page">
+    <AuthBackdrop />
     <EntryControls />
     <div class="login-left">
       <div class="login-art">
@@ -64,6 +65,7 @@
 import { ElMessage } from 'element-plus/es/components/message/index'
 import logoUrl from '../assets/logo.svg'
 import EntryControls from '../components/EntryControls.vue'
+import AuthBackdrop from '../components/AuthBackdrop.vue'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { User, Lock, Key } from '@element-plus/icons-vue'

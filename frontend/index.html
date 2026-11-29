@@ -46,6 +46,7 @@
         s.setProperty('--primary-2', t[1])
         s.setProperty('--primary-rgb', rgb(t[0]).join(', '))
         s.setProperty('--accent-2', t[2])
+        s.setProperty('--accent-2-rgb', rgb(t[2]).join(', '))
         s.setProperty('--el-color-primary', t[0])
         ;[3, 5, 7, 8, 9].forEach(function (n) {
           s.setProperty('--el-color-primary-light-' + n, mix(t[0], t[3], n / 10))
