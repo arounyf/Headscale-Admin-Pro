@@ -3,7 +3,7 @@
     <AuthBackdrop />
     <EntryControls />
     <div class="login-left">
-      <AuthGlobe />
+      <div class="login-art"><img class="login-logo" :src="logoUrl" alt="logo" /></div>
       <div class="login-slogan">{{ t('异地组网，无处不在', 'Mesh networking, everywhere') }}</div>
       <div class="login-slogan-sub">{{ t('Headscale 控制台 · 节点、路由、ACL 一站式管理', 'Headscale console · nodes, routes and ACL in one place') }}</div>
     </div>
@@ -37,7 +37,6 @@ import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import logoUrl from '../assets/logo.svg'
 import EntryControls from '../components/EntryControls.vue'
 import AuthBackdrop from '../components/AuthBackdrop.vue'
-import AuthGlobe from '../components/AuthGlobe.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { User, Key, Message } from '@element-plus/icons-vue'

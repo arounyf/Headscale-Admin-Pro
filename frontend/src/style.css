@@ -338,14 +338,45 @@ body {
 }
 
 .login-art {
-  width: min(900px, 58vw, 86vh);
-  height: min(900px, 58vw, 86vh);
+  width: 260px;
+  height: 260px;
+  border-radius: 40% 60% 55% 45% / 45% 40% 60% 55%;
+  background: rgba(255, 255, 255, 0.32);
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 24px 60px rgba(var(--primary-rgb), 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 8px;
+  margin-bottom: 34px;
   position: relative;
-  animation: float 7s ease-in-out infinite;
+  animation: float 6s ease-in-out infinite;
+}
+
+/* logo 周围的两圈旋转轨道 */
+.login-art::before,
+.login-art::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.login-art::before {
+  inset: -38px;
+  border: 1px dashed rgba(var(--primary-rgb), 0.40);
+  animation: orbit-spin 26s linear infinite;
+}
+.login-art::after {
+  inset: -78px;
+  border: 1px solid rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.16);
+  animation: orbit-spin 42s linear infinite reverse;
+}
+@keyframes orbit-spin {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes float {
@@ -377,9 +408,9 @@ body {
 
 .login-slogan {
   position: relative;
-  font-size: clamp(32px, 3.4vw, 46px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   z-index: 2;
   background: linear-gradient(90deg, var(--primary), var(--accent-2), var(--primary));
   background-size: 220% 100%;
@@ -387,7 +418,6 @@ body {
   background-clip: text;
   color: transparent;
   animation: slogan-shine 7s linear infinite;
-  filter: drop-shadow(0 2px 14px rgba(255, 255, 255, 0.85));
 }
 @keyframes slogan-shine {
   to { background-position: 220% 0; }
@@ -395,11 +425,10 @@ body {
 
 .login-slogan-sub {
   position: relative;
-  margin-top: 12px;
+  margin-top: 8px;
   color: var(--text-3);
-  font-size: 15px;
+  font-size: 13px;
   z-index: 2;
-  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.9);
 }
 
 .login-right {
@@ -476,6 +505,8 @@ body {
   }
   .login-right::before { display: none; }
   .login-art { width: 300px; height: 300px; }
+  .login-art::before { inset: -28px; }
+  .login-art::after { inset: -56px; }
 }
 
 /* ===== 页面切换 ===== */
@@ -603,8 +634,13 @@ html.dark .login-left {
     radial-gradient(700px 520px at 88% 95%, rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.14), transparent 58%);
 }
 html.dark .login-left::before { opacity: 0.35; }
-html.dark .login-slogan { filter: drop-shadow(0 2px 16px rgba(0, 0, 0, 0.7)); }
-html.dark .login-slogan-sub { color: var(--text-3); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); }
+html.dark .login-slogan-sub { color: var(--text-3); }
+html.dark .login-art {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  box-shadow:
+    0 24px 60px rgba(var(--primary-rgb), 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
 html.dark .captcha-img { filter: brightness(0.92); }
 
 html.dark .el-dialog { background: var(--surface); }
