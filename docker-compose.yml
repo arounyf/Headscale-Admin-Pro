@@ -5,8 +5,10 @@ services:
     container_name: hs-admin  
     network_mode: host
     restart: unless-stopped  
-    volumes:  
+    volumes:
       - ./config:/etc/headscale
       - ./data:/var/lib/headscale
+      # 升级前的备份放在项目目录下，和 config/、data/ 并排
+      - ./backup:/var/lib/backup
     environment:
       - TZ=Asia/Shanghai

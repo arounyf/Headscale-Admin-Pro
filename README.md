@@ -130,7 +130,7 @@ docker compose up -d
 - 首次部署且 `/etc/headscale/config.yaml` 不存在：复制镜像内的 config、derp、
   acl.hujson 配置，并生成默认的 `data/panel_settings.yaml`；
 - 升级（数据库版本或构建信息与上次启动不一致）：先把 `config/` 和 `data/`
-  （不含 `backup/`）快照到 `data/backup/<时间>/`，再执行数据库迁移；
+  （不含 `backup/`）快照到项目目录下的 `backup/<时间>/`，再执行数据库迁移；
 - 版本一致：直接启动。
 
 是否升级看两处：数据库里记录的 headscale 版本，以及 `data/panel-build.json`
@@ -149,14 +149,18 @@ docker logs hs-admin | grep -E 'backed up before migration|starting headscale'
 Headscale 仅允许单次升级一个 minor（如 `v0.29.7` → `v0.29.8`）。跨多个 minor 会
 被拒绝启动，需按提示逐级升级。
 
-升级备份保存在 `data/backup/<时间>/`，不会自动清理，目录结构为：
+升级备份保存在项目目录下的 `backup/<时间>/`（和 `config/`、`data/` 并排），
+不会自动清理，目录结构为：
 
 ```text
-data/backup/20261129002104/
+backup/20261129002104/
 ├── config/     # 升级前的 /etc/headscale
 └── data/       # 升级前的 /var/lib/headscale
     └── db.sqlite
 ```
+
+compose 里的 `./backup:/var/lib/backup` 挂载必须保留；没有这个挂载时会退回
+写到 `data/backup/`（并在日志里警告），因为容器可写层里的备份会随容器重建丢失。
 
 回滚步骤：将 compose 中的镜像改回旧版本，恢复数据库（需要的话连同配置）后启动。
 
@@ -164,14 +168,16 @@ data/backup/20261129002104/
 cd ~/hs-admin
 docker compose down
 
-cp data/backup/<时间>/data/db.sqlite data/db.sqlite
+cp backup/<时间>/data/db.sqlite data/db.sqlite
 rm -f data/db.sqlite-wal data/db.sqlite-shm
 
 # 可选：连配置一起回滚
-cp -a data/backup/<时间>/config/. config/
+cp -a backup/<时间>/config/. config/
 
 docker compose up -d
 ```
+
+从旧的单目录部署升级时，记得在 compose 里补上 `./backup:/var/lib/backup`。
 
 旧版本的 `/app` 目录已不再使用，compose 中的 `./app:/app` 挂载可以移除。
 

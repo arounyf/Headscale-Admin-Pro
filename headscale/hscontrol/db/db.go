@@ -1430,8 +1430,37 @@ func writePanelBuildMarker(dataDir string) {
 	}
 }
 
+// backupRoot 返回备份根目录：放在 data 的同级（容器里是 /var/lib/backup），
+// 宿主机上备份因此和 config/、data/ 并排，而不是埋在 data 里面。
+//
+// 这个目录需要 compose 单独挂载（`./backup:/var/lib/backup`）。没挂载时退回
+// data/backup，否则备份只落在容器可写层，容器一重建就丢。
+func backupRoot(dataDir string) string {
+	parent := filepath.Join(filepath.Dir(dataDir), "backup")
+	if isMountPoint(parent) {
+		return parent
+	}
+
+	log.Warn().Str("dir", parent).
+		Msg("backup dir is not a mount point; falling back to data/backup")
+
+	return filepath.Join(dataDir, "backup")
+}
+
+// isMountPoint 读 /proc/mounts 判断目录是否单独挂载；非 Linux 环境返回 false。
+func isMountPoint(dir string) bool {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+
+	target := strings.ReplaceAll(filepath.Clean(dir), " ", `\040`)
+
+	return strings.Contains(string(data), " "+target+" ")
+}
+
 // backupBeforeMigration 在数据库版本不一致、即将执行升级迁移前，把运行目录整体
-// 快照到 data/backup/<YYYYMMDDHHMMSS>/：
+// 快照到 backup/<YYYYMMDDHHMMSS>/（与 data 同级）：
 //
 //	config/   /etc/headscale 的副本（含 config.yaml / derp.yaml / acl.hujson 等）
 //	data/     /var/lib/headscale 的副本（不含 backup、backups 和数据库文件）
@@ -1445,7 +1474,7 @@ func backupBeforeMigration(db *gorm.DB, path string) error {
 	}
 
 	dataDir := filepath.Dir(path)
-	root := filepath.Join(dataDir, "backup", time.Now().Format("20060102150405"))
+	root := filepath.Join(backupRoot(dataDir), time.Now().Format("20060102150405"))
 	destData := filepath.Join(root, "data")
 
 	if err := os.MkdirAll(destData, 0o755); err != nil {

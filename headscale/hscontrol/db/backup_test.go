@@ -40,6 +40,31 @@ func TestPanelBuildChanged(t *testing.T) {
 	}
 }
 
+func TestBackupRootFallsBackToDataDir(t *testing.T) {
+	// 临时目录的上级 backup 不是挂载点，应该退回 data/backup，
+	// 而不是把备份写到一个容器重建就消失的位置。
+	dataDir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		t.Fatalf("creating data dir: %v", err)
+	}
+
+	got := backupRoot(dataDir)
+	want := filepath.Join(dataDir, "backup")
+	if got != want {
+		t.Fatalf("backupRoot = %q, want %q", got, want)
+	}
+}
+
+func TestIsMountPoint(t *testing.T) {
+	if !isMountPoint("/") {
+		t.Fatal("root should be a mount point")
+	}
+
+	if isMountPoint(filepath.Join(t.TempDir(), "backup")) {
+		t.Fatal("plain directory should not be a mount point")
+	}
+}
+
 func TestCopyTreeSkipsExcludedTopLevel(t *testing.T) {
 	src := t.TempDir()
 	dst := t.TempDir()
