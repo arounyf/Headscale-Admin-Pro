@@ -28,6 +28,7 @@
             <span class="v">{{ node.hostname || '-' }}<button v-if="node.hostname" class="copy" @click="copy(node.hostname)">{{ t('复制', 'Copy') }}</button></span>
           </div>
           <div class="row"><span class="k">{{ t('操作系统', 'OS') }}</span><span class="v">{{ osText }}</span></div>
+          <div class="row"><span class="k">{{ t('系统版本', 'OS version') }}</span><span class="v">{{ osVersionText }}</span></div>
           <div class="row">
             <span class="k">{{ t('节点 ID', 'ID') }}</span>
             <span class="v">{{ node.id }}<button class="copy" @click="copy(String(node.id))">{{ t('复制', 'Copy') }}</button></span>
@@ -91,8 +92,18 @@ const loading = ref(true)
 const osText = computed(() => {
   const n = node.value
   if (!n) return '-'
-  const base = [n.OS, n.OSVersion].filter(Boolean).join(' ')
-  return base || n.Distro || '-'
+  if (n.Distro) return [n.Distro, n.DistroVersion].filter(Boolean).join(' ')
+  return n.OS || '-'
+})
+
+// 系统版本：内核版本 + 客户端 Go 版本
+const osVersionText = computed(() => {
+  const n = node.value
+  if (!n) return '-'
+  const parts = []
+  if (n.OSVersion) parts.push(n.OSVersion)
+  if (n.GoVersion) parts.push(n.GoVersion.replace(/^go/i, 'Go '))
+  return parts.join(' · ') || '-'
 })
 
 async function load() {
