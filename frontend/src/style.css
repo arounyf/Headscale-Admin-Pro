@@ -400,7 +400,7 @@ body {
   font-weight: 650;
   color: var(--text);
 }
-.login-mobile-brand img { width: 34px; height: 34px; border-radius: 10px; }
+.login-mobile-brand .app-logo { width: 34px; height: 34px; border-radius: 10px; }
 
 @media (max-width: 900px) {
   .login-mobile-brand { display: flex; }

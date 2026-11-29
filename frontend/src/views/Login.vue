@@ -4,7 +4,7 @@
     <EntryControls />
     <div class="login-left">
       <div class="login-art">
-        <img class="login-logo" :src="logoUrl" alt="logo" />
+        <AppLogo class="login-logo" />
       </div>
       <div class="login-slogan">{{ t('异地组网，无处不在', 'Mesh networking, everywhere') }}</div>
       <div class="login-slogan-sub">{{ t('Headscale 控制台 · 节点、路由、ACL 一站式管理', 'Headscale console · nodes, routes and ACL in one place') }}</div>
@@ -13,7 +13,7 @@
     <div class="login-right">
       <div class="login-form">
         <div class="login-mobile-brand">
-          <img :src="logoUrl" alt="logo" />
+          <AppLogo class="mobile-logo" />
           <span>{{ t('异地组网', 'Mesh networking') }}</span>
         </div>
         <h2>{{ t('欢迎回来', 'Welcome back') }}</h2>
@@ -63,7 +63,7 @@
 
 <script setup>
 import { ElMessage } from 'element-plus/es/components/message/index'
-import logoUrl from '../assets/logo.svg'
+import AppLogo from '../components/AppLogo.vue'
 import EntryControls from '../components/EntryControls.vue'
 import AuthBackdrop from '../components/AuthBackdrop.vue'
 import { onMounted, ref } from 'vue'

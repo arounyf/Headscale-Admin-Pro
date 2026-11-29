@@ -4,7 +4,7 @@
     <div v-if="isMobile && mobileOpen" class="side-mask" @click="mobileOpen = false"></div>
     <aside class="side" :class="{ collapsed, open: mobileOpen }">
       <div class="brand" @click="go('/dashboard')">
-        <img class="brand-logo" :src="logoUrl" alt="logo" />
+        <AppLogo class="brand-logo" />
         <transition name="fade">
           <div v-if="!collapsed || isMobile" class="brand-text">
             <div class="brand-name">{{ t('异地组网', 'Mesh Network') }}</div>
@@ -131,7 +131,7 @@
 <script setup>
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import logoUrl from '../assets/logo.svg'
+import AppLogo from '../components/AppLogo.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { ok } from '../api'
