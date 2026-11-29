@@ -158,13 +158,13 @@ function drawHalo() {
   ctx.fill()
 }
 
-function drawTiles(sinR, cosR) {
+function drawWire(sinR, cosR) {
   const vis = []
 
   for (const t of tiles) {
     const s = screenOf(t.v, sinR, cosR)
     if (s.z <= 0.02) continue
-    if (s.x < -100 || s.x > W + 100 || s.y < -100 || s.y > H + 100) continue
+    if (s.x < -120 || s.x > W + 120 || s.y < -120 || s.y > H + 120) continue
     vis.push({ t, s })
   }
 
@@ -172,49 +172,31 @@ function drawTiles(sinR, cosR) {
 
   for (const { t, s } of vis) {
     const lit = Math.max(0, s.n.x * LIGHT.x + s.n.y * LIGHT.y + s.n.z * LIGHT.z)
-    const b = (0.30 + lit * 0.62) * t.shade
+    const alpha = 0.05 + s.z * 0.26 + lit * 0.10
 
-    const r = Math.min(255, Math.round(baseColor[0] * b))
-    const g = Math.min(255, Math.round(baseColor[1] * b))
-    const bl = Math.min(255, Math.round(baseColor[2] * b))
+    ctx.strokeStyle = `rgba(${color}, ${alpha})`
+    ctx.lineWidth = 0.8 + s.z * 0.5
 
     const pts = tileVertices(t, sinR, cosR)
-
-    ctx.fillStyle = `rgb(${r}, ${g}, ${bl})`
     ctx.beginPath()
     ctx.moveTo(pts[0].x, pts[0].y)
     for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y)
     ctx.closePath()
-    ctx.fill()
+    ctx.stroke()
   }
 }
 
-function drawSheen() {
-  // 左上方向的金属高光
-  const g = ctx.createRadialGradient(
-    cx - R * 0.4, cy - R * 0.55, R * 0.05,
-    cx - R * 0.4, cy - R * 0.55, R * 1.05,
-  )
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.16)')
-  g.addColorStop(0.4, 'rgba(255, 255, 255, 0.04)')
-  g.addColorStop(1, 'rgba(255, 255, 255, 0)')
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.arc(cx, cy, R, Math.PI, Math.PI * 2)
-  ctx.fill()
-}
-
 function drawRim() {
-  ctx.strokeStyle = `rgba(${color}, 0.65)`
-  ctx.lineWidth = 2
+  ctx.strokeStyle = `rgba(${color}, 0.5)`
+  ctx.lineWidth = 1.6
   ctx.beginPath()
   ctx.arc(cx, cy, R, 0, Math.PI * 2)
   ctx.stroke()
 
-  ctx.strokeStyle = `rgba(${accent}, 0.14)`
-  ctx.lineWidth = 8
+  ctx.strokeStyle = `rgba(${accent}, 0.10)`
+  ctx.lineWidth = 6
   ctx.beginPath()
-  ctx.arc(cx, cy, R + 4, 0, Math.PI * 2)
+  ctx.arc(cx, cy, R + 3, 0, Math.PI * 2)
   ctx.stroke()
 }
 
@@ -327,15 +309,7 @@ function draw() {
   const cosR = Math.cos(rot)
 
   drawHalo()
-
-  // 球体底色：瓦片缝隙里透出的深色
-  ctx.fillStyle = '#0a0d13'
-  ctx.beginPath()
-  ctx.arc(cx, cy, R, 0, Math.PI * 2)
-  ctx.fill()
-
-  drawTiles(sinR, cosR)
-  drawSheen()
+  drawWire(sinR, cosR)
   drawRim()
   drawOrbit()
   drawSatellite(0.9 + rot * 2.4)
