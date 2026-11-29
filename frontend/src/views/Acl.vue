@@ -1,28 +1,87 @@
 <template>
   <div class="page-card acl-page">
-    <div class="page-header">
+    <div class="page-header acl-header">
       <div>
         <span class="page-title">{{ t('ACL 策略编辑器', 'ACL policy editor') }}</span>
-        <div class="page-sub">{{ t('HuJSON 格式 · 保存后立即生效', 'HuJSON format · applies immediately on save') }}</div>
+        <div class="page-sub">
+          {{ t('可视化编辑或直接编辑 HuJSON · 保存后立即生效', 'Edit visually or as HuJSON · applies immediately on save') }}
+          <el-tag v-if="dirty" type="warning" size="small" effect="plain" class="dirty-tag">{{ t('未保存', 'Unsaved') }}</el-tag>
+        </div>
       </div>
-      <div style="display: flex; gap: 8px">
-        <el-button :icon="Refresh" @click="load">{{ t('重新读取', 'Reload') }}</el-button>
+      <div class="acl-toolbar">
+        <el-button :icon="Refresh" @click="reload">{{ t('重新读取', 'Reload') }}</el-button>
         <el-button @click="format">{{ t('格式化', 'Format') }}</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ t('保存', 'Save') }}</el-button>
+        <el-button :disabled="!dirty" @click="discard">{{ t('放弃修改', 'Discard') }}</el-button>
+        <el-button type="primary" :loading="saving" :disabled="!dirty || !parsed.ok" @click="save">{{ t('保存', 'Save') }}</el-button>
       </div>
     </div>
-    <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
-      :title="t('策略以 headscale 为准，保存后立即生效。支持 // 与 /* */ 注释；「格式化」会移除注释。', 'Policy is managed by headscale and applies immediately after saving. Supports // and /* */ comments; Format removes comments.')" />
-    <div class="editor-shell" :class="{ 'is-dark': theme.dark }">
-      <div ref="editorEl" class="editor-host"></div>
-      <div class="editor-status">
-        <span :class="errors ? 'bad' : 'ok'">
-          <i class="status-pill-dot"></i>
-          {{ errors ? t('{n} 处语法错误', '{n} syntax errors', { n: errors }) : t('语法正确', 'Syntax OK') }}
-        </span>
-        <span class="pos">{{ posText }}</span>
-        <span class="hint">{{ t('Ctrl/⌘ + F 搜索 · Ctrl/⌘ + Z 撤销 · Ctrl/⌘ + S 保存', 'Ctrl/⌘ + F search · Ctrl/⌘ + Z undo · Ctrl/⌘ + S save') }}</span>
-      </div>
+
+    <el-tabs v-model="tab" v-loading="loading" class="acl-tabs">
+      <el-tab-pane name="rules">
+        <template #label>
+          <span class="tab-label"><el-icon><Lock /></el-icon>{{ t('规则', 'Rules') }}</span>
+        </template>
+        <div v-if="!parsed.ok" class="acl-blocked">
+          <el-alert type="error" :closable="false" show-icon :title="t('策略无法解析', 'The policy could not be parsed')" :description="parseErrorText" />
+          <el-button type="primary" plain @click="tab = 'source'">{{ t('去源码修正', 'Fix in source') }}</el-button>
+        </div>
+        <PolicyEditor
+          v-else
+          section="rules"
+          :policy="parsed.policy"
+          :users="users"
+          :nodes="nodes"
+          :has-comments="parsed.hasComments"
+          @change="applyPolicy"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane name="groups">
+        <template #label>
+          <span class="tab-label"><el-icon><CollectionTag /></el-icon>{{ t('分组与标签', 'Groups & tags') }}</span>
+        </template>
+        <div v-if="!parsed.ok" class="acl-blocked">
+          <el-alert type="error" :closable="false" show-icon :title="t('策略无法解析', 'The policy could not be parsed')" :description="parseErrorText" />
+          <el-button type="primary" plain @click="tab = 'source'">{{ t('去源码修正', 'Fix in source') }}</el-button>
+        </div>
+        <PolicyEditor
+          v-else
+          section="groups"
+          :policy="parsed.policy"
+          :users="users"
+          :nodes="nodes"
+          :has-comments="parsed.hasComments"
+          @change="applyPolicy"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane name="source">
+        <template #label>
+          <span class="tab-label"><el-icon><EditPen /></el-icon>{{ t('源码', 'Source') }}</span>
+        </template>
+        <div class="editor-shell" :class="{ 'is-dark': theme.dark }">
+          <div ref="editorEl" class="editor-host"></div>
+          <div class="editor-status">
+            <span :class="errors ? 'bad' : 'ok'">
+              <i class="status-pill-dot"></i>
+              {{ errors ? t('{n} 处语法错误', '{n} syntax errors', { n: errors }) : t('语法正确', 'Syntax OK') }}
+            </span>
+            <span class="pos">{{ posText }}</span>
+            <span class="hint">{{ t('Ctrl/⌘ + F 搜索 · Ctrl/⌘ + Z 撤销 · Ctrl/⌘ + S 保存', 'Ctrl/⌘ + F search · Ctrl/⌘ + Z undo · Ctrl/⌘ + S save') }}</span>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane name="diff">
+        <template #label>
+          <span class="tab-label"><el-icon><View /></el-icon>{{ t('变更预览', 'Preview changes') }}</span>
+        </template>
+        <AclDiff :old-text="saved" :new-text="acl" />
+      </el-tab-pane>
+    </el-tabs>
+
+    <div class="acl-hint">
+      {{ t('策略以 headscale 为准，保存后立即生效。支持 // 与 /* */ 注释；可视化编辑和「格式化」会重新生成文本，注释会丢失、排版会统一。', 'The policy is managed by headscale and applies immediately after saving. // and /* */ comments are supported, but visual edits and Format regenerate the text, dropping comments and normalizing formatting.') }}
     </div>
   </div>
 </template>
@@ -30,8 +89,10 @@
 <script setup>
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CollectionTag, EditPen, Lock, Refresh, View } from '@element-plus/icons-vue'
+import AclDiff from '../components/acl/AclDiff.vue'
+import PolicyEditor from '../components/acl/PolicyEditor.vue'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -39,18 +100,32 @@ import { diagnosticCount, linter } from '@codemirror/lint'
 import { tags } from '@lezer/highlight'
 import { basicSetup } from 'codemirror'
 import { json5, json5ParseLinter } from 'codemirror-json5'
-import JSON5 from 'json5'
 import api, { ok } from '../api'
+import { formatPolicy, parsePolicy, serializePolicy } from '../aclPolicy'
 import { t, apiMsg, okCancel } from '../i18n'
 import { theme } from '../theme'
 
 const acl = ref('')
+const saved = ref('')
+const loading = ref(true)
 const saving = ref(false)
 const errors = ref(0)
 const posLine = ref(1)
 const posCol = ref(1)
+const tab = ref('rules')
+const users = ref([])
+const nodes = ref([])
 const posText = computed(() => t('第 {line} 行，第 {col} 列', 'Line {line}, column {col}', { line: posLine.value, col: posCol.value }))
 const editorEl = ref(null)
+
+const parsed = computed(() => parsePolicy(acl.value))
+const dirty = computed(() => acl.value !== saved.value)
+const parseErrorText = computed(() => {
+  const result = parsed.value
+  if (result.ok) return ''
+  if (result.code === 'not-object') return t('策略必须是一个 JSON 对象。', 'The policy must be a JSON object.')
+  return t('语法错误：{error}', 'Syntax error: {error}', { error: result.error })
+})
 
 let view = null
 
@@ -148,7 +223,8 @@ function syncStatus(state) {
 
 const listener = EditorView.updateListener.of((update) => {
   if (update.docChanged) acl.value = update.state.doc.toString()
-  if (update.docChanged || update.selectionSet) syncStatus(update.state)
+  // lint 结果是异步 dispatch 进来的，不只看 docChanged，否则错误数会一直停在旧值。
+  syncStatus(update.state)
 })
 
 const saveKey = keymap.of([{
@@ -183,19 +259,85 @@ function setDoc(text) {
   }
 }
 
+// 可视化编辑后把策略写回源码缓冲区，两个视图共用同一份文本。
+function applyPolicy(policy) {
+  setDoc(serializePolicy(policy))
+}
+
+// 切换标签时编辑器才第一次可见，重新量一下尺寸。
+watch(tab, (name) => {
+  if (name === 'source') nextTick(() => view && view.requestMeasure())
+})
+
 async function load() {
-  const res = await api.getAcl()
-  if (ok(res)) {
-    setDoc(res.data || '')
-    if (!res.data) ElMessage.info(t('当前没有 ACL 策略，可直接输入后保存', 'No ACL policy yet; type one and save'))
-  } else {
-    ElMessage.error(apiMsg(res.msg, '加载失败', 'Failed to load'))
+  loading.value = true
+  try {
+    const res = await api.getAcl()
+    if (ok(res)) {
+      const text = res.data || ''
+      setDoc(text)
+      saved.value = text
+      if (!text.trim()) ElMessage.info(t('当前没有 ACL 策略，可直接创建后保存', 'No ACL policy yet; create one and save'))
+      // 首屏：能解析就进可视化，解析不了就留在源码里修。
+      if (!view) tab.value = parsePolicy(text).ok ? 'rules' : 'source'
+    } else {
+      ElMessage.error(apiMsg(res.msg, '加载失败', 'Failed to load'))
+    }
+  } finally {
+    loading.value = false
   }
+}
+
+async function loadCatalogs() {
+  try {
+    const [userRes, nodeRes] = await Promise.all([
+      api.users({ page: 1, limit: -1 }),
+      api.nodes({ page: 1, limit: -1 }),
+    ])
+    if (ok(userRes)) {
+      users.value = (userRes.data || []).map((row) => row.userName).filter(Boolean)
+    }
+    if (ok(nodeRes)) {
+      nodes.value = nodeRes.data || []
+    }
+  } catch (e) { /* 建议项拿不到时不影响编辑 */ }
+}
+
+async function reload() {
+  if (dirty.value) {
+    try {
+      await ElMessageBox.confirm(
+        t('重新读取会丢弃当前未保存的修改，是否继续？', 'Reloading discards unsaved changes. Continue?'),
+        t('提示', 'Notice'),
+        { type: 'warning', ...okCancel() },
+      )
+    } catch (e) { return }
+  }
+  await load()
+  await loadCatalogs()
+}
+
+async function discard() {
+  if (!dirty.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('放弃所有未保存的修改？', 'Discard all unsaved changes?'),
+      t('提示', 'Notice'),
+      { type: 'warning', ...okCancel() },
+    )
+  } catch (e) { return }
+  setDoc(saved.value)
 }
 
 async function format() {
   const text = acl.value
   if (!text.trim()) return
+
+  const result = formatPolicy(text)
+  if (!result.ok) {
+    ElMessage.error(parseErrorText.value)
+    return
+  }
 
   if (text.includes('//') || text.includes('/*')) {
     try {
@@ -207,21 +349,18 @@ async function format() {
     } catch (e) { return }
   }
 
-  try {
-    const obj = JSON5.parse(text)
-    setDoc(JSON.stringify(obj, null, 2))
-    ElMessage.success(t('已格式化', 'Formatted'))
-  } catch (e) {
-    ElMessage.error(t('语法错误：', 'Syntax error: ') + e.message)
-  }
+  setDoc(result.value)
+  ElMessage.success(t('已格式化', 'Formatted'))
 }
 
 async function save() {
   if (!acl.value.trim()) { ElMessage.warning(t('ACL 内容为空', 'ACL content is empty')); return }
+  if (!parsed.value.ok) { ElMessage.warning(t('策略有语法错误，修正后才能保存', 'Fix the syntax errors before saving')); return }
   saving.value = true
   try {
     const res = await api.saveAcl(acl.value)
     if (ok(res)) {
+      saved.value = acl.value
       ElMessage.success(t('保存成功，已生效', 'Saved and applied'))
     } else {
       ElMessage.error(apiMsg(res.msg, '保存失败', 'Failed to save'))
@@ -239,22 +378,37 @@ watch(() => theme.dark, (dark) => {
 onMounted(async () => {
   await load()
   createEditor()
+  loadCatalogs()
 })
 
 onBeforeUnmount(() => {
-  view && view.destroy()
+  if (view) {
+    view.destroy()
+    view = null
+  }
 })
 </script>
 
 <style scoped>
 .acl-page { padding-bottom: 16px; }
+.acl-header { align-items: flex-start; }
+.dirty-tag { margin-left: 8px; vertical-align: 1px; }
+.acl-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.acl-toolbar .el-button + .el-button { margin-left: 0; }
+.acl-tabs :deep(.el-tabs__header) { margin-bottom: 16px; }
+.acl-tabs :deep(.el-tabs__item) { padding: 0 16px; font-size: 13px; }
+.acl-tabs :deep(.el-tabs__item:first-child) { padding-left: 0; }
+.tab-label { display: inline-flex; align-items: center; gap: 6px; }
+.acl-blocked { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 8px 0 24px; }
+.acl-hint { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--text-3); }
+
 .editor-shell {
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
 }
-.editor-host { height: calc(100vh - 330px); min-height: 460px; }
+.editor-host { height: calc(100vh - 390px); min-height: 380px; }
 .editor-shell.is-dark { background: #151b26; }
 .editor-shell.is-dark .editor-status {
   background: #151b26;
@@ -280,13 +434,17 @@ onBeforeUnmount(() => {
 .editor-status .hint { margin-left: auto; }
 
 @media (max-width: 900px) {
-  .editor-host { height: calc(100dvh - 300px); min-height: 320px; }
+  .acl-header { flex-direction: column; gap: 12px; }
+  .acl-toolbar { width: 100%; }
+  .editor-host { height: calc(100dvh - 420px); min-height: 320px; }
   .editor-status { flex-wrap: wrap; gap: 6px 14px; }
   .editor-status .hint { margin-left: 0; flex-basis: 100%; }
 }
 @media (max-width: 600px) {
-  .editor-host { height: calc(100dvh - 330px); min-height: 280px; }
+  .acl-toolbar .el-button { flex: 1 1 calc(50% - 4px); }
+  .editor-host { height: calc(100dvh - 440px); min-height: 280px; }
   .editor-status .hint { display: none; }
-  .acl-page :deep(.el-alert__title) { font-size: 12.5px; line-height: 1.5; }
+  .acl-tabs :deep(.el-tabs__item) { padding: 0 10px; }
+  .acl-tabs :deep(.el-tabs__item:first-child) { padding-left: 0; }
 }
 </style>
