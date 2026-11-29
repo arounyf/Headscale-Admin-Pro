@@ -99,10 +99,11 @@ func TestCopyTreeSkipsExcludedTopLevel(t *testing.T) {
 	write("backup/b.txt", "b")
 	write("backups/c.txt", "c")
 	write("db.sqlite", "db")
+	write("headscale.log", "log")
 
 	err := copyTree(src, dst, func(rel string) bool {
 		switch rel {
-		case "backup", "backups", "db.sqlite":
+		case "backup", "backups", "db.sqlite", "headscale.log":
 			return false
 		}
 
@@ -116,7 +117,7 @@ func TestCopyTreeSkipsExcludedTopLevel(t *testing.T) {
 		t.Errorf("kept file missing: %v", err)
 	}
 
-	for _, skipped := range []string{"backup", "backups", "db.sqlite"} {
+	for _, skipped := range []string{"backup", "backups", "db.sqlite", "headscale.log"} {
 		if _, err := os.Stat(filepath.Join(dst, skipped)); !os.IsNotExist(err) {
 			t.Errorf("%s should have been skipped, stat err: %v", skipped, err)
 		}

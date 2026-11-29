@@ -1487,7 +1487,7 @@ func isMountPoint(dir string) bool {
 // 快照到 backup/<YYYYMMDDHHMMSS>/（与 data 同级）：
 //
 //	config/   /etc/headscale 的副本（含 config.yaml / derp.yaml / acl.hujson 等）
-//	data/     /var/lib/headscale 的副本（不含 backup、backups 和数据库文件）
+//	data/     /var/lib/headscale 的副本（不含 backup、backups、数据库文件和日志）
 //
 // 数据库用 VACUUM INTO 单独导出到 data/db.sqlite，保证快照一致；其余文件按原
 // 权限复制。升级失败时把 config/ 和 data/ 拷回去即可。
@@ -1525,7 +1525,9 @@ func backupBeforeMigration(db *gorm.DB, path string) error {
 
 	if err := copyTree(dataDir, destData, func(rel string) bool {
 		switch rel {
-		case "backup", "backups", "db.sqlite", "db.sqlite-wal", "db.sqlite-shm":
+		// 日志不进快照：它没有回滚价值，而且生产上能长到 GB 级，
+		// 一拷就把备份目录和磁盘一起撑爆。
+		case "backup", "backups", "db.sqlite", "db.sqlite-wal", "db.sqlite-shm", "headscale.log":
 			return false
 		}
 

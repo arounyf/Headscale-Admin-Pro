@@ -155,9 +155,11 @@ Headscale 仅允许单次升级一个 minor（如 `v0.29.7` → `v0.29.8`）。�
 ```text
 backup/20261129002104/
 ├── config/     # 升级前的 /etc/headscale
-└── data/       # 升级前的 /var/lib/headscale
+└── data/       # 升级前的 /var/lib/headscale（不含 headscale.log）
     └── db.sqlite
 ```
+
+日志不参与备份：它没有回滚价值，生产上又可能长到 GB 级。
 
 compose 里的 `./backup:/var/lib/backup` 挂载必须保留；没有这个挂载时会退回
 写到 `data/backup/`（并在日志里警告），因为容器可写层里的备份会随容器重建丢失。
