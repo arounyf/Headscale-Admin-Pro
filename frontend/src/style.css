@@ -242,9 +242,22 @@ body {
 .el-pagination .el-select__wrapper { min-height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
 /* 列表工具栏的按钮和输入框保持同高 */
 .list-toolbar .el-button:not(.is-link):not(.is-text) { height: 36px; }
-.el-dialog { border-radius: 16px; }
-.el-dialog__header { padding: 20px 24px 8px; }
-.el-dialog__body { padding: 12px 24px 8px; }
+/* 弹窗在视口内上下居中；过高的内容由 body 区滚动 */
+.el-overlay-dialog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.el-dialog {
+  border-radius: 16px;
+  margin: 0 auto !important;
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+}
+.el-dialog__header { padding: 20px 24px 8px; flex: none; }
+.el-dialog__body { padding: 12px 24px 8px; min-height: 0; overflow-y: auto; }
+.el-dialog__footer { flex: none; }
 
 /* ===== 统计卡 ===== */
 .stat-grid {
@@ -688,8 +701,8 @@ html.dark ::-webkit-scrollbar-track { background: transparent; }
   /* 弹窗占满可用宽度，内容区可滚动 */
   .el-dialog {
     width: calc(100vw - 20px) !important;
-    margin: 7vh auto 20px !important;
-    max-height: calc(100dvh - 14vh);
+    margin: 0 auto !important;
+    max-height: calc(100dvh - 24px);
     display: flex;
     flex-direction: column;
   }
