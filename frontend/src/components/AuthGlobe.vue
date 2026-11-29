@@ -48,45 +48,60 @@ function buildNodes() {
   nodes = []
   edges = []
 
-  const D2R = Math.PI / 180
-  const rows = []
+  const N = 2400
 
-  // 按经纬网格铺节点并加抖动，行内 + 下一行两点连线，形成不规则三角网络
-  for (let lat = -90; lat <= 90; lat += 4) {
-    const cols = Math.max(8, Math.round(90 * Math.cos(lat * D2R)))
-    const lon0 = Math.random() * 360
-    const row = []
-
-    for (let i = 0; i < cols; i++) {
-      const lon = (lon0 + (i / cols) * 360 + (Math.random() - 0.5) * 6) * D2R
-      const lt = (lat + (Math.random() - 0.5) * 3) * D2R
-      const clat = Math.cos(lt)
-      row.push(nodes.length)
-      nodes.push({
-        x: clat * Math.sin(lon),
-        y: Math.sin(lt),
-        z: clat * Math.cos(lon),
-        hub: Math.random() < 0.05,
-      })
-    }
-
-    rows.push(row)
+  // 均匀分布在球面上，再加一点位置抖动，避免整齐的网格感
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    const th = i * GOLDEN + (Math.random() - 0.5) * 0.04
+    const jitter = 1 + (Math.random() - 0.5) * 0.03
+    nodes.push({
+      x: Math.cos(th) * r * jitter,
+      y: y * jitter,
+      z: Math.sin(th) * r * jitter,
+      hub: Math.random() < 0.06,
+    })
   }
 
-  for (let r = 0; r < rows.length; r++) {
-    const row = rows[r]
+  // 每个节点连最近的 3 个邻居，得到自然的三角网络
+  const seen = new Set()
 
-    for (let i = 0; i < row.length; i++) {
-      edges.push([row[i], row[(i + 1) % row.length]])
+  for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i]
+    let b1 = -1
+    let b2 = -1
+    let b3 = -1
+    let d1 = Infinity
+    let d2 = Infinity
+    let d3 = Infinity
+
+    for (let j = 0; j < nodes.length; j++) {
+      if (j === i) continue
+      const b = nodes[j]
+      const dx = a.x - b.x
+      const dy = a.y - b.y
+      const dz = a.z - b.z
+      const d = dx * dx + dy * dy + dz * dz
+
+      if (d < d1) {
+        d3 = d2; b3 = b2
+        d2 = d1; b2 = b1
+        d1 = d; b1 = j
+      } else if (d < d2) {
+        d3 = d2; b3 = b2
+        d2 = d; b2 = j
+      } else if (d < d3) {
+        d3 = d; b3 = j
+      }
     }
 
-    const next = rows[r + 1]
-    if (!next) continue
-
-    for (let i = 0; i < row.length; i++) {
-      const j = Math.floor((i / row.length) * next.length) % next.length
-      edges.push([row[i], next[j]])
-      edges.push([row[i], next[(j + 1) % next.length]])
+    for (const j of [b1, b2, b3]) {
+      if (j < 0) continue
+      const key = i < j ? i + '_' + j : j + '_' + i
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push([i, j])
     }
   }
 }
@@ -103,9 +118,9 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
   // 球心落在左下角外侧，半径远大于页面，只露出右上弧面
-  R = Math.max(W, H) * 0.86
-  cx = W * 0.02
-  cy = H * 1.2
+  R = Math.max(W, H) * 0.80
+  cx = W * 0.0
+  cy = H * 1.24
 }
 
 function project(p) {
@@ -159,7 +174,7 @@ function drawNetwork() {
     if (dx * dx + dy * dy > 160 * 160) continue
 
     const depth = (a.z + b.z) / 2
-    ctx.strokeStyle = `rgba(${color}, ${0.08 + depth * 0.28})`
+    ctx.strokeStyle = `rgba(${color}, ${0.12 + depth * 0.30})`
     ctx.lineWidth = 0.8
     ctx.beginPath()
     ctx.moveTo(a.x, a.y)
@@ -173,9 +188,9 @@ function drawNetwork() {
 
     const d = p.z
     const node = nodes[i]
-    const r = (node.hub ? 1.7 : 0.9) + d * (node.hub ? 2.2 : 1.4)
+    const r = (node.hub ? 1.8 : 1.0) + d * (node.hub ? 2.2 : 1.6)
 
-    ctx.fillStyle = `rgba(${color}, ${0.32 + d * 0.62})`
+    ctx.fillStyle = `rgba(${color}, ${0.36 + d * 0.58})`
     ctx.beginPath()
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
     ctx.fill()
