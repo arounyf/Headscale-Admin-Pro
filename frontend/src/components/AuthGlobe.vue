@@ -338,9 +338,9 @@ function drawOrbit(rx, ry, rotAng, alpha) {
 }
 
 function drawSatellite(a) {
-  const rx = R * 1.24
-  const ry = R * 0.48
-  const rotAng = -0.38
+  const rx = R * 1.18
+  const ry = R * 0.46
+  const rotAng = -0.55
   const p = orbitPoint(a * 0.9, rx, ry, rotAng)
 
   trail.push({ x: p.x, y: p.y })
@@ -422,7 +422,7 @@ function draw() {
   drawSurface(sinR, cosR)
   drawGrid(sinR, cosR)
   drawArcs((tick * 0.004) % 1)
-  drawOrbit(R * 1.24, R * 0.48, -0.38, 0.22)
+  drawOrbit(R * 1.18, R * 0.46, -0.55, 0.22)
   drawOrbit(R * 1.05, R * 0.34, 0.5, 0.10)
   drawSatellite(rot * 2.2)
 }

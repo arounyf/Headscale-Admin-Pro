@@ -338,8 +338,8 @@ body {
 }
 
 .login-art {
-  width: clamp(300px, 52vw, 780px);
-  height: clamp(300px, 52vw, 780px);
+  width: min(900px, 58vw, 86vh);
+  height: min(900px, 58vw, 86vh);
   display: flex;
   align-items: center;
   justify-content: center;

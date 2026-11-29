@@ -30,8 +30,6 @@ let near = []
 let far = []
 let traffic = []
 let stars = []
-let glitchLines = []
-let glitchTick = 0
 const mouse = { x: 0, y: 0, active: false }
 
 function readColors() {
@@ -86,64 +84,6 @@ function resize() {
     phase: Math.random() * Math.PI * 2,
     speed: rand(0.4, 1.4),
   }))
-
-  buildGlitchLines()
-}
-
-// 故障艺术红线：随机跳动、偶尔整片消失
-function buildGlitchLines() {
-  const count = 36 + Math.floor(Math.random() * 26)
-  const lines = []
-
-  for (let i = 0; i < count; i++) {
-    const horizontal = Math.random() > 0.3
-    const base = {
-      x: Math.random() * width,
-      y: Math.random() * height,
-      len: rand(50, 340),
-      horizontal,
-      alpha: rand(0.35, 0.95),
-      thickness: rand(1.2, 4),
-      color: Math.random() < 0.86 ? '255, 45, 70' : '255, 255, 255',
-    }
-    lines.push(base)
-
-    // 一部分线段带一条平行的细线，更接近故障艺术的错位感
-    if (Math.random() < 0.38) {
-      const off = rand(4, 12)
-      lines.push({
-        ...base,
-        x: base.x + (horizontal ? 0 : off),
-        y: base.y + (horizontal ? off : 0),
-        alpha: base.alpha * 0.7,
-        thickness: Math.max(1, base.thickness * 0.6),
-      })
-    }
-  }
-
-  glitchLines = lines
-}
-
-function drawGlitch() {
-  glitchTick += 1
-  if (glitchTick % 5 === 0) {
-    if (Math.random() < 0.18) glitchLines = []
-    else buildGlitchLines()
-  }
-
-  for (const l of glitchLines) {
-    ctx.strokeStyle = `rgba(${l.color}, ${l.alpha})`
-    ctx.lineWidth = l.thickness
-    ctx.beginPath()
-    if (l.horizontal) {
-      ctx.moveTo(l.x, l.y)
-      ctx.lineTo(l.x + l.len, l.y)
-    } else {
-      ctx.moveTo(l.x, l.y)
-      ctx.lineTo(l.x, l.y + l.len)
-    }
-    ctx.stroke()
-  }
 }
 
 function move(p) {
@@ -244,8 +184,6 @@ function draw() {
     ctx.fill()
     ctx.shadowBlur = 0
   }
-
-  drawGlitch()
 
   // 鼠标光晕
   if (mouse.active) {
