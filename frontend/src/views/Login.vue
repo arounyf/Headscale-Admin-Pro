@@ -64,19 +64,27 @@
 import logoUrl from '../assets/logo.svg'
 import EntryControls from '../components/EntryControls.vue'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { auth, fetchMe } from '../store'
 import { t, apiMsg } from '../i18n'
 
+const route = useRoute()
 const router = useRouter()
 const form = ref({ username: '', password: '', vercode: '' })
 const loading = ref(false)
 const regOpen = ref(false)
 const captchaSrc = ref('')
 let captchaUuid = ''
+
+// 只接受站内相对路径，避免 ?redirect= 被拿去做开放重定向。
+function safeRedirect(value) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : ''
+}
 
 function uuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -110,6 +118,13 @@ async function submit() {
     if (ok(res)) {
       ElMessage.success(t('登录成功', 'Signed in successfully'))
       await fetchMe(true)
+      // 节点注册流程会带 redirect=/register/<auth_id>，登录后整页回到服务端
+      // 地址完成注册，而不是进控制台。
+      const redirect = safeRedirect(route.query.redirect)
+      if (redirect) {
+        window.location.replace(redirect)
+        return
+      }
       router.push(auth?.user?.role === 'manager' ? '/dashboard' : '/nodes')
     } else {
       ElMessage.error(apiMsg(res.msg, '登录失败', 'Sign-in failed'))

@@ -32,11 +32,27 @@ const router = createRouter({
   routes,
 })
 
+// 只接受站内相对路径，避免 ?redirect= 被拿去做开放重定向。
+function safeRedirect(value) {
+  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+    ? value
+    : ''
+}
+
 router.beforeEach(async (to) => {
   const user = await fetchMe()
   if (to.meta.public) {
-    if (user && (to.path === '/login' || to.path === '/register')) {
-      return isManagerRole() ? '/dashboard' : '/nodes'
+    if (user) {
+      // 节点注册流程：未登录时服务端跳到登录页并带上 redirect，
+      // 这里已经登录就直接回服务端地址（不是 SPA 路由），交给浏览器整页跳转。
+      const redirect = safeRedirect(to.query.redirect)
+      if (redirect) {
+        window.location.replace(redirect)
+        return false
+      }
+      if (to.path === '/login' || to.path === '/register') {
+        return isManagerRole() ? '/dashboard' : '/nodes'
+      }
     }
     // 关闭对外注册时，直接访问注册页也退回登录页
     if (to.path === '/register') {

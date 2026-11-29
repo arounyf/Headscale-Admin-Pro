@@ -7,7 +7,12 @@ http.interceptors.response.use(
   (res) => res.data,
   (err) => {
     if (err.response && err.response.status === 401) {
-      window.location.hash = '#/login'
+      // 已经在登录/注册/找回页面时不要再改 hash：会把 ?redirect=... 冲掉，
+      // 节点注册流程就回不到 /register/<auth_id> 了。
+      const hash = window.location.hash.replace(/^#/, '')
+      if (!/^\/(login|register|forgot)(\?|$)/.test(hash)) {
+        window.location.hash = '#/login'
+      }
     }
     return Promise.reject(err)
   }
