@@ -8,16 +8,15 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { theme } from '../theme'
 
-// 登录页主视觉：一颗完整自转的「星舰隔热瓦」地球。
-// 球面铺满六边形瓦片，按法线打光，深色金属质感；球体远大于页面，
-// 只露出左下角弧面。纯 canvas 2D。
+// 登录页主视觉：一颗远大于页面的网络地球，只露出左下角弧面。
+// 球面均匀铺节点，每个节点连最近的 3 个邻居，形成自然的三角网络；
+// 外加一颗沿球面轨道运行的卫星。纯 canvas 2D。
 const canvasEl = ref(null)
 
-const D2R = Math.PI / 180
 const TILT = 0.12
 const SIN_T = Math.sin(TILT)
 const COS_T = Math.cos(TILT)
-const LIGHT = { x: -0.45, y: 0.55, z: 0.72 }
+const GOLDEN = 2.399963229728653
 
 let ctx = null
 let raf = 0
@@ -30,8 +29,9 @@ let cx = 0
 let cy = 0
 let rot = 0
 let tick = 0
-let tiles = []
-let baseColor = [60, 70, 90]
+let nodes = []
+let edges = []
+let projected = []
 let color = '93, 135, 255'
 let accent = '139, 107, 255'
 let trail = []
@@ -42,53 +42,66 @@ function readColors() {
   const c2 = root.getPropertyValue('--accent-2-rgb').trim()
   if (c1) color = c1
   if (c2) accent = c2
-
-  const p = color.split(',').map(Number)
-  // 瓦片底色：主题色混深灰，得到带主题色调的金属黑
-  baseColor = [
-    Math.round(p[0] * 0.34 + 24 * 0.66),
-    Math.round(p[1] * 0.34 + 28 * 0.66),
-    Math.round(p[2] * 0.34 + 36 * 0.66),
-  ]
 }
 
-function buildTiles() {
-  tiles = []
-  const dLat = 6 * D2R
-  const rows = Math.round(Math.PI / dLat)
-  const alpha = dLat * 0.47
+function buildNodes() {
+  nodes = []
+  edges = []
 
-  for (let r = 0; r < rows; r++) {
-    const lat = -Math.PI / 2 + (r + 0.5) * dLat
-    const cosLat = Math.cos(lat)
-    if (cosLat < 0.08) continue
+  const N = 2400
 
-    const dLon = dLat / cosLat
-    const cols = Math.max(3, Math.round((2 * Math.PI) / dLon))
-    const offset = (r % 2) * 0.5
+  // 球面均匀分布 + 位置抖动，避免整齐的网格感
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (2 * (i + 0.5)) / N
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    const th = i * GOLDEN + (Math.random() - 0.5) * 0.04
+    const jitter = 1 + (Math.random() - 0.5) * 0.03
+    nodes.push({
+      x: Math.cos(th) * r * jitter,
+      y: y * jitter,
+      z: Math.sin(th) * r * jitter,
+      hub: Math.random() < 0.06,
+    })
+  }
 
-    for (let c = 0; c < cols; c++) {
-      const lon = (c + offset) * dLon
-      const v = {
-        x: cosLat * Math.sin(lon),
-        y: Math.sin(lat),
-        z: cosLat * Math.cos(lon),
+  // 每个节点连最近的 3 个邻居
+  const seen = new Set()
+
+  for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i]
+    let b1 = -1
+    let b2 = -1
+    let b3 = -1
+    let d1 = Infinity
+    let d2 = Infinity
+    let d3 = Infinity
+
+    for (let j = 0; j < nodes.length; j++) {
+      if (j === i) continue
+      const b = nodes[j]
+      const dx = a.x - b.x
+      const dy = a.y - b.y
+      const dz = a.z - b.z
+      const d = dx * dx + dy * dy + dz * dz
+
+      if (d < d1) {
+        d3 = d2; b3 = b2
+        d2 = d1; b2 = b1
+        d1 = d; b1 = j
+      } else if (d < d2) {
+        d3 = d2; b3 = b2
+        d2 = d; b2 = j
+      } else if (d < d3) {
+        d3 = d; b3 = j
       }
-      // 球面切向基：东向、北向
-      const t1 = { x: Math.cos(lon), y: 0, z: -Math.sin(lon) }
-      const t2 = {
-        x: -Math.sin(lat) * Math.sin(lon),
-        y: Math.cos(lat),
-        z: -Math.sin(lat) * Math.cos(lon),
-      }
+    }
 
-      tiles.push({
-        v,
-        t1,
-        t2,
-        alpha,
-        shade: 0.88 + Math.random() * 0.24,
-      })
+    for (const j of [b1, b2, b3]) {
+      if (j < 0) continue
+      const key = i < j ? i + '_' + j : j + '_' + i
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push([i, j])
     }
   }
 }
@@ -104,48 +117,25 @@ function resize() {
   c.height = Math.floor(H * dpr)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
+  // 球心在左下角外侧，半径远大于页面，只露出右上弧面
   R = Math.max(W, H) * 0.80
   cx = W * 0.0
   cy = H * 1.24
 }
 
-function rotateVec(v, sinR, cosR) {
-  const x = v.x * cosR + v.z * sinR
-  const z = -v.x * sinR + v.z * cosR
+function project(p) {
+  const sinR = Math.sin(rot)
+  const cosR = Math.cos(rot)
+  const x0 = p.x * cosR + p.z * sinR
+  const z0 = -p.x * sinR + p.z * cosR
+  const y2 = p.y * COS_T - z0 * SIN_T
+  const z2 = p.y * SIN_T + z0 * COS_T
 
-  return {
-    x,
-    y: v.y * COS_T - z * SIN_T,
-    z: v.y * SIN_T + z * COS_T,
-  }
+  return { x: cx + x0 * R, y: cy - y2 * R, z: z2 }
 }
 
-function screenOf(v, sinR, cosR) {
-  const n = rotateVec(v, sinR, cosR)
-  return { x: cx + n.x * R, y: cy - n.y * R, z: n.z, n }
-}
-
-function tileVertices(tile, sinR, cosR) {
-  const pts = []
-  const a = tile.alpha
-
-  for (let k = 0; k < 6; k++) {
-    const th = (k * Math.PI) / 3 + Math.PI / 6
-    const cs = Math.cos(a)
-    const sn = Math.sin(a)
-    const dx = tile.t1.x * Math.cos(th) + tile.t2.x * Math.sin(th)
-    const dy = tile.t1.y * Math.cos(th) + tile.t2.y * Math.sin(th)
-    const dz = tile.t1.z * Math.cos(th) + tile.t2.z * Math.sin(th)
-
-    const p = screenOf(
-      { x: tile.v.x * cs + dx * sn, y: tile.v.y * cs + dy * sn, z: tile.v.z * cs + dz * sn },
-      sinR,
-      cosR,
-    )
-    pts.push(p)
-  }
-
-  return pts
+function onScreen(p) {
+  return p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30
 }
 
 function drawHalo() {
@@ -158,31 +148,51 @@ function drawHalo() {
   ctx.fill()
 }
 
-function drawWire(sinR, cosR) {
-  const vis = []
+function drawNetwork() {
+  projected = nodes.map(project)
 
-  for (const t of tiles) {
-    const s = screenOf(t.v, sinR, cosR)
-    if (s.z <= 0.02) continue
-    if (s.x < -120 || s.x > W + 120 || s.y < -120 || s.y > H + 120) continue
-    vis.push({ t, s })
+  for (const [i, j] of edges) {
+    const a = projected[i]
+    const b = projected[j]
+    if (a.z <= 0.02 || b.z <= 0.02) continue
+    if (!onScreen(a) && !onScreen(b)) continue
+
+    // 纬线侧视时会被投影成横贯画面的长线，跳过这些过长边
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    if (dx * dx + dy * dy > 160 * 160) continue
+
+    const depth = (a.z + b.z) / 2
+    ctx.strokeStyle = `rgba(${color}, ${0.12 + depth * 0.30})`
+    ctx.lineWidth = 0.8
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
   }
 
-  vis.sort((a, b) => a.s.z - b.s.z)
+  for (let i = 0; i < projected.length; i++) {
+    const p = projected[i]
+    if (p.z <= 0.02 || !onScreen(p)) continue
 
-  for (const { t, s } of vis) {
-    const lit = Math.max(0, s.n.x * LIGHT.x + s.n.y * LIGHT.y + s.n.z * LIGHT.z)
-    const alpha = 0.05 + s.z * 0.26 + lit * 0.10
+    const d = p.z
+    const node = nodes[i]
+    const r = (node.hub ? 1.8 : 1.0) + d * (node.hub ? 2.2 : 1.6)
 
-    ctx.strokeStyle = `rgba(${color}, ${alpha})`
-    ctx.lineWidth = 0.8 + s.z * 0.5
-
-    const pts = tileVertices(t, sinR, cosR)
+    ctx.fillStyle = `rgba(${color}, ${0.36 + d * 0.58})`
     ctx.beginPath()
-    ctx.moveTo(pts[0].x, pts[0].y)
-    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y)
-    ctx.closePath()
-    ctx.stroke()
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+    ctx.fill()
+
+    if (node.hub) {
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 5)
+      g.addColorStop(0, `rgba(${color}, 0.30)`)
+      g.addColorStop(1, `rgba(${color}, 0)`)
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, r * 5, 0, Math.PI * 2)
+      ctx.fill()
+    }
   }
 }
 
@@ -305,11 +315,8 @@ function draw() {
   tick += 1
   if (!reduced) rot += 0.0016
 
-  const sinR = Math.sin(rot)
-  const cosR = Math.cos(rot)
-
   drawHalo()
-  drawWire(sinR, cosR)
+  drawNetwork()
   drawRim()
   drawOrbit()
   drawSatellite(0.9 + rot * 2.4)
@@ -340,7 +347,7 @@ onMounted(() => {
   ctx = c.getContext('2d')
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   readColors()
-  buildTiles()
+  buildNodes()
   resize()
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', onVisibility)
