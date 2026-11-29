@@ -18,37 +18,28 @@ Headscale 进程，容器仅运行 `headscale serve`，8080 端口同时提供�
 - 2024-06：开始接触 Headscale
 - 2024-09-08：headscale-Admin 首次发布
 - 2025-03-26：Headscale-Admin-Pro（Python 重构版）发布
-- 2026-11-28：Headscale-Admin-Pro 前后端分离版本发布
+- 2026-11-28：Headscale-Admin-Pro 前后端分离版本发布（Vue 3 前端 + headscale 内置面板后端）
 
 # 部署
 
 ```shell
 mkdir ~/hs-admin
 cd ~/hs-admin
-wget https://raw.githubusercontent.com/arounyf/Headscale-Admin-Pro/refs/heads/main/docker-compose.yml
+wget https://gitee.com/arounyf/headscale-admin-pro/raw/main/docker-compose.yml
 docker-compose up -d
 ```
 
 1. 访问 `http://ip:8080`，在「注册账号」页创建用户名为 **admin** 的账号。该账号
-   自动成为管理员，其余注册用户为普通用户。
+   自动成为管理员，其余注册用户默认为普通用户。
 
-   前端已内置在镜像的 `/web-dist`，开箱即可访问。若要使用自定义前端，把构建产物
-   放到 `/var/lib/headscale/web`（宿主机 `~/hs-admin/data/web`），该目录存在
-   `index.html` 时优先使用。
-
-2. 在「设置」中配置 server url、网卡等参数。输入框失焦后自动保存，DNS 修改后需
-   重启 Headscale 生效。
+2. 在「设置」中配置 server url、网卡等参数。输入框失焦后自动保存
 
    面板自身的设置（注册开关、默认节点数、SMTP 等）保存在
    `~/hs-admin/data/panel_settings.yaml`，由设置页维护，不写在 `config.yaml` 里。
 
    server url 为客户端访问 Headscale 的地址，局域网可填 `http://192.168.1.10:8080`，
-   配置反向代理后可填 `https://hs.example.com`。默认值 `http://<你的域名>:8080`
-   是占位符，未修改时「指令」页生成的 `tailscale up --login-server=...` 命令会因
-   域名无法解析而失败。
+   配置反向代理后可填 `https://hs.example.com`
 
-   该项对应配置文件 `~/hs-admin/config/config.yaml` 中的 `server_url`，在设置页保存
-   时同步写入。
 
 3. DERP 默认只使用官方中继（`derp.urls`），开箱可用，不需要额外配置，容器没有
    HTTPS 也能正常启动。
@@ -96,8 +87,8 @@ npm run build   # 产物位于 frontend/dist
 
 # 版本关系
 
-> `hs` 表示 Headscale 的非官方修改版，修改主要与数据库适配相关。v3.0 起支持跨一个
-> 版本升级，升级前请备份数据。
+> `hs` 表示 Headscale 的非官方定制版本，两者可互相迁移但是需要修改一下数据库
+> 从v5.8版本开始，面板升级会自动备份数据
 
 | Headscale-Admin-Pro | 内置的 Headscale |
 | --- | --- |
@@ -105,22 +96,27 @@ npm run build   # 产物位于 frontend/dist
 | v4.x | v0.28.x-hs |
 | v5.x | v0.29.x-hs |
 
-从 v5.4.1 起，Headscale 源码以 `git subtree` 形式放在 [`headscale/`](headscale/)，
-镜像中的二进制直接由该目录构建，版本与面板保持一致。版本号取
-`headscale/CHANGELOG.md` 顶部上游最新发布的 `x.y.z` 并追加 `-hs`，可在控制台
-「服务状态」中查看。上游同步方式及修改注意事项见
-[`headscale/MERGING-UPSTREAM.md`](headscale/MERGING-UPSTREAM.md)。
 
 # 升级
 
-更换镜像并重启容器。初始化与迁移备份由 Headscale 完成，容器内无启动脚本。
+删除旧容器和镜像。重新启动即可，初始化与迁移备份由 Headscale 自动完成。
 
 ```bash
 cd ~/hs-admin
 
-# 修改 compose 中的镜像版本
-sed -i 's|^\s*image:\s*.*|    image: runyf/hs-admin:v5.8|' docker-compose.yml
+# 自动检查并拉取 latest，镜像有更新就用新镜像重建容器
+docker compose up -d --pull always --force-recreate
+```
 
+`--pull always` 让 compose 每次都向镜像仓库确认 latest 的 digest，本地是旧的
+就自动下载；`--force-recreate` 保证用新镜像重建容器（数据都在挂载目录里，不受影响）。
+
+如果执行后版本没变，说明镜像源的 latest 缓存了旧 digest。这时再手动删掉本地
+镜像重拉一次即可：
+
+```bash
+docker compose down
+docker image rm runyf/hs-admin:latest
 docker compose pull
 docker compose up -d
 ```
@@ -185,18 +181,32 @@ docker compose up -d
 
 # 系统截图
 
-演示数据均为虚构。
+点击缩略图查看原图。
 
-<img width="1280" alt="控制台" src="docs/screenshots/console.png" />
-<img width="1280" alt="用户管理" src="docs/screenshots/user.png" />
-<img width="1280" alt="用户分析" src="docs/screenshots/user-analysis.png" />
-<img width="1280" alt="节点管理" src="docs/screenshots/node.png" />
-<img width="1280" alt="路由管理" src="docs/screenshots/route.png" />
-<img width="1280" alt="ACL 策略" src="docs/screenshots/acl.png" />
-<img width="1280" alt="预认证密钥" src="docs/screenshots/preauthkey.png" />
-<img width="1280" alt="指令" src="docs/screenshots/deploy.png" />
-<img width="1280" alt="日志" src="docs/screenshots/log.png" />
-<img width="1280" alt="设置" src="docs/screenshots/settings.png" />
-<img width="1280" alt="English / 夜间模式" src="docs/screenshots/dark-en.png" />
-<img width="1280" alt="登录页" src="docs/screenshots/login.png" />
-<img width="1280" alt="注册页" src="docs/screenshots/register.png" />
+<table>
+  <tr>
+    <td align="center"><a href="docs/screenshots/console.png"><img src="docs/screenshots/console.png" width="270" alt="控制台"></a><br><sub>控制台</sub></td>
+    <td align="center"><a href="docs/screenshots/user.png"><img src="docs/screenshots/user.png" width="270" alt="用户管理"></a><br><sub>用户管理</sub></td>
+    <td align="center"><a href="docs/screenshots/user-analysis.png"><img src="docs/screenshots/user-analysis.png" width="270" alt="用户分析"></a><br><sub>用户分析</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/node.png"><img src="docs/screenshots/node.png" width="270" alt="节点管理"></a><br><sub>节点管理</sub></td>
+    <td align="center"><a href="docs/screenshots/route.png"><img src="docs/screenshots/route.png" width="270" alt="路由管理"></a><br><sub>路由管理</sub></td>
+    <td align="center"><a href="docs/screenshots/acl.png"><img src="docs/screenshots/acl.png" width="270" alt="ACL 策略"></a><br><sub>ACL 策略</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/preauthkey.png"><img src="docs/screenshots/preauthkey.png" width="270" alt="预认证密钥"></a><br><sub>预认证密钥</sub></td>
+    <td align="center"><a href="docs/screenshots/deploy.png"><img src="docs/screenshots/deploy.png" width="270" alt="指令"></a><br><sub>指令</sub></td>
+    <td align="center"><a href="docs/screenshots/log.png"><img src="docs/screenshots/log.png" width="270" alt="日志"></a><br><sub>日志</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="270" alt="设置"></a><br><sub>设置</sub></td>
+    <td align="center"><a href="docs/screenshots/dark-en.png"><img src="docs/screenshots/dark-en.png" width="270" alt="English / 夜间模式"></a><br><sub>English / 夜间模式</sub></td>
+    <td align="center"><a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" width="270" alt="登录页"></a><br><sub>登录页</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/register.png"><img src="docs/screenshots/register.png" width="270" alt="注册页"></a><br><sub>注册页</sub></td>
+    <td></td>
+    <td></td>
+  </tr>
+</table>
