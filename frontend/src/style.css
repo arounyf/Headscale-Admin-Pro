@@ -357,6 +357,28 @@ body {
   animation: float 6s ease-in-out infinite;
 }
 
+/* logo 周围的两圈旋转轨道 */
+.login-art::before,
+.login-art::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.login-art::before {
+  inset: -38px;
+  border: 1px dashed rgba(var(--primary-rgb), 0.40);
+  animation: orbit-spin 26s linear infinite;
+}
+.login-art::after {
+  inset: -78px;
+  border: 1px solid rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.16);
+  animation: orbit-spin 42s linear infinite reverse;
+}
+@keyframes orbit-spin {
+  to { transform: rotate(360deg); }
+}
+
 @keyframes float {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-12px); }
@@ -387,9 +409,17 @@ body {
 .login-slogan {
   font-size: 22px;
   font-weight: 600;
-  color: var(--text);
   letter-spacing: -0.01em;
   z-index: 1;
+  background: linear-gradient(90deg, var(--primary), var(--accent-2), var(--primary));
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: slogan-shine 7s linear infinite;
+}
+@keyframes slogan-shine {
+  to { background-position: 220% 0; }
 }
 
 .login-slogan-sub {
@@ -413,6 +443,24 @@ body {
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
   border-left: 1px solid var(--border);
+}
+
+/* 表单面板左侧流动的边光 */
+.login-right::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(180deg, transparent, rgba(var(--primary-rgb), 0.75), transparent);
+  background-size: 100% 200%;
+  animation: edge-scan 5.5s linear infinite;
+  pointer-events: none;
+}
+@keyframes edge-scan {
+  0% { background-position: 0 -100%; }
+  100% { background-position: 0 200%; }
 }
 
 .login-form {
@@ -453,6 +501,9 @@ body {
     background: var(--surface);
     background: color-mix(in srgb, var(--surface) 74%, transparent);
   }
+  .login-right::before { display: none; }
+  .login-art::before { inset: -28px; }
+  .login-art::after { inset: -56px; }
 }
 
 /* ===== 页面切换 ===== */
