@@ -19,3 +19,6 @@ frontend/dist/
 
 # 旧 Layui 前端（LayuiAdmin 商业授权，不进公开仓库）；现用 frontend/ 的 Vue
 archive/layui-frontend/
+
+# 本地笔记，不上传
+/claude/
