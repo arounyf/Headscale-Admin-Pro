@@ -34,6 +34,26 @@ export const UI_THEMES = {
     base: '#22d3ee', darkColor: '#06b6d4', second: '#a855f7', mixBg: '#0d1424',
     preview: 'linear-gradient(135deg,#070b14 0 40%,#0d1424 40% 72%,#22d3ee 72% 100%)',
   },
+  sakura: {
+    zh: '樱花', en: 'Sakura', dark: false,
+    base: '#e8619a', darkColor: '#cf4c85', second: '#f28ab5', mixBg: '#fff8fb',
+    preview: 'linear-gradient(135deg,#fdf2f6 0 40%,#fff8fb 40% 72%,#e8619a 72% 100%)',
+  },
+  ocean: {
+    zh: '海洋', en: 'Ocean', dark: false,
+    base: '#0e9bb8', darkColor: '#0b7f98', second: '#38c0fc', mixBg: '#f6fcfd',
+    preview: 'linear-gradient(135deg,#e9f5f8 0 40%,#f6fcfd 40% 72%,#0e9bb8 72% 100%)',
+  },
+  forest: {
+    zh: '森林', en: 'Forest', dark: true,
+    base: '#34d399', darkColor: '#059669', second: '#86efac', mixBg: '#0c1c14',
+    preview: 'linear-gradient(135deg,#07130d 0 40%,#0c1c14 40% 72%,#34d399 72% 100%)',
+  },
+  midnight: {
+    zh: '午夜', en: 'Midnight', dark: true,
+    base: '#a78bfa', darkColor: '#7c3aed', second: '#e879f9', mixBg: '#130d22',
+    preview: 'linear-gradient(135deg,#0b0714 0 40%,#130d22 40% 72%,#a78bfa 72% 100%)',
+  },
 }
 
 function hexToRgb(hex) {
