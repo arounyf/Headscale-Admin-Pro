@@ -176,6 +176,7 @@ body {
   background-color: #fbfcfe;
   box-shadow: 0 0 0 1px #e3e8f0 inset;
   transition:
+    transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1),
     box-shadow 0.2s cubic-bezier(0.2, 0.8, 0.3, 1),
     background-color 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
@@ -197,6 +198,7 @@ body {
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused {
   background-color: #fff;
+  transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(93, 135, 255, 0.1),
@@ -521,6 +523,7 @@ html.dark .el-input-number .el-input__wrapper:focus-within,
 html.dark .el-input__wrapper.is-focus,
 html.dark .el-select__wrapper.is-focused {
   background-color: #0f1620;
+  transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(93, 135, 255, 0.18),
@@ -569,3 +572,77 @@ html.dark ::-webkit-scrollbar { width: 9px; height: 9px; }
 html.dark ::-webkit-scrollbar-thumb { background: #2b3646; border-radius: 6px; }
 html.dark ::-webkit-scrollbar-thumb:hover { background: #3a4a66; }
 html.dark ::-webkit-scrollbar-track { background: transparent; }
+
+/* ===== 移动端适配（≤900px） ===== */
+@media (max-width: 900px) {
+  .page-card { padding: 16px 14px; border-radius: 12px; }
+  .page-header { flex-wrap: wrap; row-gap: 10px; }
+  .page-header > div { flex-wrap: wrap; row-gap: 8px; }
+
+  .list-toolbar { padding: 12px 14px; }
+  .list-toolbar .page-header { row-gap: 10px; }
+  .list-toolbar .page-header > div:first-child { flex: 1 1 auto; }
+  .list-toolbar .el-input { width: auto !important; flex: 1 1 160px; min-width: 0; }
+  .list-toolbar .el-button { flex: none; }
+  .list-body { padding: 4px 10px 10px; }
+
+  .stat-grid { gap: 12px; }
+  .stat-card { padding: 14px 16px; gap: 12px; }
+  .stat-icon { width: 40px; height: 40px; border-radius: 12px; font-size: 19px; }
+  .stat-card .num { font-size: 22px; }
+
+  .el-table { font-size: 12.5px; }
+  .el-table .el-button { padding-left: 0; padding-right: 0; }
+
+  /* 分页在窄屏换行并居中，每页条数选择器放不下就隐藏 */
+  .el-pagination { flex-wrap: wrap; row-gap: 8px; justify-content: center !important; padding-top: 10px !important; }
+  .el-pagination .el-pagination__sizes { display: none; }
+}
+
+@media (max-width: 600px) {
+  /* 表格保持桌面列宽，在卡片内横向滑动，而不是把每列压扁 */
+  .list-body { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .list-body .el-table { max-width: none !important; }
+  .list-body .el-pagination { max-width: 100%; }
+
+  /* 弹窗占满可用宽度，内容区可滚动 */
+  .el-dialog {
+    width: calc(100vw - 20px) !important;
+    margin: 7vh auto 20px !important;
+    max-height: calc(100dvh - 14vh);
+    display: flex;
+    flex-direction: column;
+  }
+  .el-dialog__header { padding: 16px 16px 6px; }
+  .el-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 16px 8px;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .el-dialog__footer { padding: 10px 16px 16px; }
+  .el-message-box { width: calc(100vw - 36px) !important; }
+  .el-message { max-width: calc(100vw - 24px) !important; }
+
+  /* iOS 上输入框字号小于 16px 会在聚焦时放大整页 */
+  .el-input__inner,
+  .el-select__wrapper,
+  .el-textarea__inner,
+  .el-input-number .el-input__inner { font-size: 16px; }
+  .el-input, .el-select, .el-input-number { --el-input-height: 40px; }
+  .el-select__wrapper { min-height: 40px; }
+
+  .el-pagination .btn-prev,
+  .el-pagination .btn-next,
+  .el-pager li { min-width: 28px; height: 28px; }
+
+  /* 登录/注册/找回：两侧留白收窄 */
+  .login-right { padding: 28px 20px; }
+  .login-form h2 { font-size: 22px; }
+  .captcha-img { width: 116px; height: 40px; }
+  .login-form .el-form-item__content > div { flex-wrap: wrap; }
+  .login-form .el-form-item__content > div .el-button { flex-shrink: 0; }
+}
+

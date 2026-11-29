@@ -140,9 +140,32 @@ const command = computed(() => {
   return parts.join(' ')
 })
 
+// navigator.clipboard 只在安全上下文（HTTPS / localhost）里可用，
+// 用 http://ip:8080 直接访问时它是 undefined，所以补一个 textarea 回退。
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text)
+
+    return
+  }
+
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.top = '-1000px'
+  document.body.appendChild(ta)
+  ta.select()
+
+  const ok = document.execCommand('copy')
+  document.body.removeChild(ta)
+
+  if (!ok) throw new Error('copy failed')
+}
+
 async function copyCmd() {
   try {
-    await navigator.clipboard.writeText(command.value)
+    await copyText(command.value)
     ElMessage.success(t('已复制', 'Copied'))
     copied.value = true
     clearTimeout(copiedTimer)
@@ -251,5 +274,14 @@ onMounted(async () => {
 @media (max-width: 900px) {
   .opt-list, .adv-form { grid-template-columns: 1fr; }
   .cmd-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .cmd-hint { align-items: flex-start; }
+}
+
+@media (max-width: 600px) {
+  .cmd-text { padding: 16px 14px; font-size: 12.5px; line-height: 1.7; }
+  .cmd-bar { padding: 9px 12px; gap: 6px; }
+  .cmd-bar > i { width: 8px; height: 8px; }
+  .opt-row { padding: 12px 13px; gap: 12px; }
+  .page-header :deep(.el-segmented) { width: 100%; }
 }
 </style>

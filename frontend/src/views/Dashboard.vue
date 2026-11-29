@@ -98,7 +98,7 @@
       </div>
     </div>
 
-    <div class="page-card" style="margin-top: 16px">
+    <div class="page-card usage-card" style="margin-top: 16px">
       <div class="page-header">
         <div>
           <span class="page-title">{{ t('用户情况汇总', 'User summary') }}</span>
@@ -106,7 +106,7 @@
         </div>
       </div>
       <el-table :data="pagedUsage" size="small" table-layout="fixed" style="width: 760px; max-width: 100%">
-        <el-table-column prop="name" :label="t('用户名', 'User')" width="160" show-overflow-tooltip />
+        <el-table-column v-if="isManager()" prop="name" :label="t('用户名', 'User')" width="160" show-overflow-tooltip />
         <el-table-column prop="online" :label="t('在线节点', 'Online')" width="100" sortable />
         <el-table-column prop="nodes" :label="t('节点数', 'Nodes')" width="100" sortable />
         <el-table-column prop="routes" :label="t('路由数', 'Routes')" width="100" sortable />
@@ -140,6 +140,7 @@ import * as echarts from 'echarts'
 import api, { ok } from '../api'
 import { t, isEn } from '../i18n'
 import { theme } from '../theme'
+import { isManager } from '../store'
 
 const panelVersion = __PANEL_VERSION__
 
@@ -467,5 +468,31 @@ onBeforeUnmount(() => {
 @media (max-width: 1100px) {
   .dash-row { grid-template-columns: 1fr !important; }
   .quick-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+  .dash-hero { padding: 16px 16px; margin-bottom: 14px; }
+  .hero-title { font-size: 17px; }
+  .hero-sub { font-size: 12px; }
+  .hero-meta { display: none; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .traffic-legend { flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; }
+  .legend-note { margin-left: 0; flex-basis: 100%; }
+  .status-item .k { width: 76px; }
+}
+
+@media (max-width: 600px) {
+  .chart-wrap > div:first-child { height: 220px !important; }
+  .stat-card { padding: 12px 13px; gap: 10px; }
+  .stat-icon { width: 34px; height: 34px; font-size: 17px; border-radius: 10px; }
+  .stat-card h3 { font-size: 12px; }
+  .stat-card .num { font-size: 20px; }
+  .stat-card .sub { font-size: 11px; }
+  .status-grid { gap: 12px; }
+  /* 汇总表格保持桌面列宽，卡片内横向滑动 */
+  .usage-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .usage-card .page-header { position: sticky; left: 0; }
+  .usage-card .el-table { max-width: none !important; width: 760px !important; }
+  .usage-pager { width: 100%; justify-content: center; }
 }
 </style>

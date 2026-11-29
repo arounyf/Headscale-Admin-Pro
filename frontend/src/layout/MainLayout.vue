@@ -1,11 +1,12 @@
 <template>
   <div class="shell">
     <div class="route-progress" :class="{ run: progress }"></div>
-    <aside class="side" :class="{ collapsed }">
-      <div class="brand" @click="$router.push('/dashboard')">
+    <div v-if="isMobile && mobileOpen" class="side-mask" @click="mobileOpen = false"></div>
+    <aside class="side" :class="{ collapsed, open: mobileOpen }">
+      <div class="brand" @click="go('/dashboard')">
         <img class="brand-logo" :src="logoUrl" alt="logo" />
         <transition name="fade">
-          <div v-if="!collapsed" class="brand-text">
+          <div v-if="!collapsed || isMobile" class="brand-text">
             <div class="brand-name">{{ t('异地组网', 'Mesh Network') }}</div>
             <div class="brand-sub">Headscale Admin Pro</div>
           </div>
@@ -14,17 +15,17 @@
 
       <nav class="nav">
         <div v-for="g in visibleGroups" :key="g.label" class="nav-group">
-          <div v-if="!collapsed" class="nav-group-label">{{ g.label }}</div>
+          <div v-if="!collapsed || isMobile" class="nav-group-label">{{ g.label }}</div>
           <div
             v-for="m in g.items"
             :key="m.path"
             class="nav-item"
             :class="{ active: isActive(m.path) }"
-            @click="$router.push(m.path)"
+            @click="go(m.path)"
           >
             <el-icon class="nav-ico"><component :is="m.icon" /></el-icon>
             <transition name="fade">
-              <span v-if="!collapsed" class="nav-text">{{ m.title }}</span>
+              <span v-if="!collapsed || isMobile" class="nav-text">{{ m.title }}</span>
             </transition>
           </div>
         </div>
@@ -35,8 +36,8 @@
     <div class="main">
       <header class="topbar">
         <div class="crumb">
-          <el-icon class="collapse-btn" @click="collapsed = !collapsed">
-            <Expand v-if="collapsed" /><Fold v-else />
+          <el-icon class="collapse-btn" @click="toggleSide">
+            <Menu v-if="isMobile" /><Expand v-else-if="collapsed" /><Fold v-else />
           </el-icon>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item>{{ t('首页', 'Home') }}</el-breadcrumb-item>
@@ -99,7 +100,8 @@
       <main class="content">
         <router-view v-slot="{ Component }">
           <transition name="fade-slide" mode="out-in">
-            <component :is="Component" />
+            <!-- 用户模式切换后强制重挂载当前页，让页面按新身份重新拉数据 -->
+            <component :is="Component" :key="pageKey" />
           </transition>
         </router-view>
       </main>
@@ -116,14 +118,34 @@ import api, { ok } from '../api'
 import { auth, fetchMe, isManager, isManagerRole, clearAuth } from '../store'
 import { t, toggleLang, isEn, apiMsg, okCancel } from '../i18n'
 import { theme, toggleTheme } from '../theme'
+import { useMediaQuery } from '../useMedia'
 
 const route = useRoute()
 const router = useRouter()
 const collapsed = ref(false)
 const progress = ref(false)
 
+// 手机上侧栏改成抽屉，默认收起，点导航后自动关闭
+const isMobile = useMediaQuery('(max-width: 900px)')
+const mobileOpen = ref(false)
+watch(isMobile, () => { mobileOpen.value = false })
+
+function toggleSide() {
+  if (isMobile.value) mobileOpen.value = !mobileOpen.value
+  else collapsed.value = !collapsed.value
+}
+
+function go(path) {
+  if (isMobile.value) mobileOpen.value = false
+  if (route.path !== path) router.push(path)
+}
+
+// 页面的 key 带上用户模式：模式一变就重新挂载，触发 onMounted 里的 load()。
+const pageKey = computed(() => `${route.path}:${auth.user?.user_mode ? 'user' : 'admin'}`)
+
 let progressTimer = null
 watch(() => route.fullPath, () => {
+  if (isMobile.value) mobileOpen.value = false
   progress.value = false
   requestAnimationFrame(() => {
     progress.value = true
@@ -436,4 +458,52 @@ async function onUserCommand(cmd) {
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ===== 移动端：侧栏改抽屉 ===== */
+@media (max-width: 900px) {
+  .side {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 220;
+    width: 252px;
+    max-width: 84vw;
+    transform: translateX(-100%);
+    transition: transform 0.24s ease, box-shadow 0.24s ease;
+    box-shadow: none;
+  }
+  .side.open {
+    transform: translateX(0);
+    box-shadow: 14px 0 40px rgba(0, 0, 0, 0.18);
+  }
+  /* 抽屉里永远显示完整宽度，折叠状态只影响桌面 */
+  .side.collapsed { width: 252px; }
+  .side-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 210;
+    background: rgba(9, 14, 22, 0.45);
+    animation: mask-in 0.2s ease;
+  }
+  @keyframes mask-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .topbar { height: 54px; padding: 0 12px; gap: 8px; }
+  .crumb { gap: 8px; min-width: 0; }
+  .crumb :deep(.el-breadcrumb__item:first-child),
+  .crumb :deep(.el-breadcrumb__separator) { display: none; }
+  .crumb :deep(.el-breadcrumb) { font-size: 13.5px; white-space: nowrap; }
+  .crumb :deep(.el-breadcrumb__inner) { color: var(--text); font-weight: 600; }
+
+  .top-actions { gap: 6px; }
+  .git-link, .status-pill, .user-name, .chev { display: none; }
+  .icon-btn { width: 30px; height: 30px; font-size: 16px; }
+  .lang-btn { height: 30px; min-width: 30px; padding: 0 7px; }
+  .user-chip { padding: 3px; }
+  .avatar { width: 28px; height: 28px; font-size: 13px; }
+  .mode-toggle { height: 28px; padding: 0 6px 0 9px; gap: 6px; }
+  .mode-toggle > span { display: none; }
+
+  .content { padding: 14px 12px calc(20px + env(safe-area-inset-bottom)); }
+}
 </style>

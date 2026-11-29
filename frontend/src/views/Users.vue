@@ -67,7 +67,7 @@
     </div>
 
     <el-dialog v-model="editDlg" :title="t('编辑用户', 'Edit user')" width="460px">
-      <el-form :label-width="isEn ? '110px' : '90px'">
+      <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : (isEn ? '110px' : '90px')">
         <el-form-item :label="t('用户名', 'User')">
           <span>{{ editRow?.userName }}</span>
         </el-form-item>
@@ -92,7 +92,7 @@
     </el-dialog>
 
     <el-dialog v-model="detailDlg" :title="t('用户信息', 'User details')" width="820px" @opened="renderStatsChart">
-      <el-descriptions :column="2" border size="small">
+      <el-descriptions :column="narrow ? 1 : 2" border size="small">
         <el-descriptions-item :label="t('用户名', 'User')">{{ detail.userName }}</el-descriptions-item>
         <el-descriptions-item :label="t('手机号码', 'Phone')">{{ detail.cellphone || t('未填写', 'Not set') }}</el-descriptions-item>
         <el-descriptions-item :label="t('邮箱', 'Email')">{{ detail.email || t('未填写', 'Not set') }}</el-descriptions-item>
@@ -134,7 +134,9 @@ import { Search, Refresh } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, isEn, okCancel } from '../i18n'
 import { theme } from '../theme'
+import { useNarrow } from '../useMedia'
 
+const narrow = useNarrow()
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -377,4 +379,11 @@ onMounted(() => load())
 .stat-chip b { font-size: 16px; color: var(--text); font-weight: 600; }
 
 .user-chart { height: 280px; margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .analysis-head { margin-top: 14px; }
+  .analysis-sub { display: block; margin-left: 0; margin-top: 4px; }
+  .stat-chip { padding: 7px 11px; }
+  .user-chart { height: 220px; }
+}
 </style>

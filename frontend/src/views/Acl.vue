@@ -277,4 +277,15 @@ onBeforeUnmount(() => {
 .status-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; }
 .editor-status .pos { color: var(--text-2); }
 .editor-status .hint { margin-left: auto; }
+
+@media (max-width: 900px) {
+  .editor-host { height: calc(100dvh - 300px); min-height: 320px; }
+  .editor-status { flex-wrap: wrap; gap: 6px 14px; }
+  .editor-status .hint { margin-left: 0; flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+  .editor-host { height: calc(100dvh - 330px); min-height: 280px; }
+  .editor-status .hint { display: none; }
+  .acl-page :deep(.el-alert__title) { font-size: 12.5px; line-height: 1.5; }
+}
 </style>

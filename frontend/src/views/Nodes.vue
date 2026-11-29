@@ -22,7 +22,7 @@
     <div class="page-card list-body">
     <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 1110px; max-width: 100%">
       <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column :label="t('用户名/标签', 'User / Tags')" width="150" show-overflow-tooltip>
+      <el-table-column v-if="isManager()" :label="t('用户名/标签', 'User / Tags')" width="150" show-overflow-tooltip>
         <template #default="{ row }">
           <template v-if="row.isTagged">
             <el-tag v-for="tag in row.tags" :key="tag" size="small" style="margin-right: 4px">{{ tag }}</el-tag>
@@ -54,7 +54,7 @@
       <el-table-column :label="t('操作', 'Actions')" width="200">
         <template #default="{ row }">
           <el-button size="small" link type="primary" @click="openEdit(row)">{{ t('编辑', 'Edit') }}</el-button>
-          <el-button size="small" link @click="showDetail(row)">{{ t('查看', 'View') }}</el-button>
+          <el-button size="small" link @click="openNodeDetail(row)">{{ t('查看', 'View') }}</el-button>
           <el-button size="small" link type="danger" @click="del(row)">{{ t('删除', 'Delete') }}</el-button>
         </template>
       </el-table-column>
@@ -73,7 +73,7 @@
     </div>
 
     <el-dialog v-model="editDlg" :title="t('编辑节点', 'Edit node')" width="500px">
-      <el-form label-width="80px">
+      <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : '80px'">
         <el-form-item :label="t('节点名', 'Node name')">
           <el-input v-model="editName" :placeholder="t('节点名称', 'Node name')" @keyup.enter="saveEdit" />
         </el-form-item>
@@ -90,10 +90,8 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailDlg" :title="t('节点详情', 'Node details')" width="560px">
-      <el-descriptions :column="1" border size="small">
-        <el-descriptions-item v-for="item in detailRows" :key="item.label" :label="item.label">{{ item.value || '-' }}</el-descriptions-item>
-      </el-descriptions>
+    <el-dialog v-model="detailDlg" :title="t('节点详情', 'Node details')" width="720px" destroy-on-close @closed="onDetailClosed">
+      <NodeDetailContent v-if="detailDlg && detailNodeId" :node-id="detailNodeId" />
     </el-dialog>
 
     <el-dialog v-model="registerDlg" :title="t('添加节点', 'Add node')" width="460px">
@@ -111,12 +109,18 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import NodeDetailContent from '../components/NodeDetailContent.vue'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
 import { isManager } from '../store'
+import { useNarrow } from '../useMedia'
 
+const narrow = useNarrow()
+const route = useRoute()
+const router = useRouter()
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -136,32 +140,10 @@ const editName = ref('')
 const editTags = ref([])
 const editSaving = ref(false)
 const detailDlg = ref(false)
-const detailData = ref(null)
+const detailNodeId = ref(null)
 const tagOptions = ref([])
 const registerDlg = ref(false)
 const registerKey = ref('')
-
-// 详情行的文案在浏览器渲染时再取 t()，切换语言后弹窗内容跟着变
-const detailRows = computed(() => {
-  const d = detailData.value
-  if (!d) return []
-  return [
-    { label: t('节点名', 'Node name'), value: d.name },
-    { label: t('主机名', 'Hostname'), value: d.hostname },
-    { label: t('用户名', 'User'), value: d.isTagged ? t('标签归属', 'Tag-owned') : d.userName },
-    { label: t('标签', 'Tags'), value: (d.tags || []).join(', ') },
-    { label: t('邮箱', 'Email'), value: d.userEmail },
-    { label: 'IPv4', value: d.ipv4 },
-    { label: 'IPv6', value: d.ipv6 },
-    { label: t('客户端版本', 'Client version'), value: d.Client },
-    { label: t('操作系统', 'OS'), value: `${d.OS || ''} ${d.OSVersion || ''}`.trim() },
-    { label: t('发行版', 'Distro'), value: `${d.Distro || ''} ${d.DistroVersion || ''}`.trim() },
-    { label: t('架构', 'Architecture'), value: d.Machine },
-    { label: t('发布路由', 'Advertised routes'), value: d.Routes },
-    { label: t('创建时间', 'Created'), value: d.createdAt },
-    { label: t('最后在线', 'Last seen'), value: d.lastSeen },
-  ]
-})
 
 function relativeTime(str) {
   if (!str) return '-'
@@ -237,13 +219,22 @@ async function saveEdit() {
   }
 }
 
-async function showDetail(row) {
-  const res = await api.nodeInfo({ NodeId: row.id })
-  if (ok(res) && res.data?.length) {
-    detailData.value = res.data[0]
-    detailDlg.value = true
-  } else ElMessage.error(apiMsg(res.msg, '获取详情失败', 'Failed to load details'))
+function openNodeDetail(row) {
+  detailNodeId.value = row.id
+  detailDlg.value = true
 }
+
+function openFromQuery(id) {
+  if (!id) return
+  detailNodeId.value = id
+  detailDlg.value = true
+}
+
+function onDetailClosed() {
+  if (route.query.view) router.replace('/nodes')
+}
+
+watch(() => route.query.view, (id) => openFromQuery(id))
 
 async function del(row) {
   try {
@@ -265,7 +256,10 @@ async function doRegister() {
   } else ElMessage.error(apiMsg(res.msg, '注册失败', 'Registration failed'))
 }
 
-onMounted(() => load())
+onMounted(() => {
+  openFromQuery(route.query.view)
+  load()
+})
 </script>
 
 <style scoped>
@@ -283,4 +277,8 @@ onMounted(() => load())
   white-space: nowrap;
 }
 .version-tip .el-icon { font-size: 14px; }
+@media (max-width: 900px) {
+  .version-tip { white-space: normal; height: auto; line-height: 1.45; align-items: flex-start; }
+  .version-tip .el-icon { margin-top: 3px; }
+}
 </style>

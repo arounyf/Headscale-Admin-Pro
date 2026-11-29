@@ -1,7 +1,7 @@
 <template>
   <div class="page-card">
     <div class="page-header"><span class="page-title">{{ t('修改密码', 'Change password') }}</span></div>
-    <el-form :model="form" label-width="100px" style="max-width: 560px">
+    <el-form :model="form" :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : '100px'" style="max-width: 560px">
       <el-form-item :label="t('当前密码', 'Current password')">
         <el-input v-model="form.password" type="password" show-password />
       </el-form-item>
@@ -25,7 +25,9 @@ import { ElMessage } from 'element-plus'
 import api, { ok } from '../api'
 import { t, apiMsg } from '../i18n'
 import { clearAuth } from '../store'
+import { useNarrow } from '../useMedia'
 
+const narrow = useNarrow()
 const router = useRouter()
 const form = ref({ password: '', confirmPassword: '', new_password: '' })
 const loading = ref(false)

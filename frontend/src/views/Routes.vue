@@ -2,7 +2,7 @@
   <div class="list-stack">
     <div class="page-card list-toolbar">
       <div class="page-header">
-        <div style="display: flex; gap: 10px">
+        <div v-if="canSearch" style="display: flex; gap: 10px">
           <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 260px" @keyup.enter="load(1)" @clear="load(1)" />
           <el-button type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
         </div>
@@ -13,7 +13,7 @@
     <div class="page-card list-body">
       <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 710px; max-width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="userName" :label="t('用户名', 'User')" width="150" show-overflow-tooltip />
+        <el-table-column v-if="isManager()" prop="userName" :label="t('用户名', 'User')" width="150" show-overflow-tooltip />
         <el-table-column prop="nodeName" :label="t('节点', 'Node')" width="160" show-overflow-tooltip />
         <el-table-column prop="route" :label="t('路由前缀', 'Route prefix')" width="200" />
         <el-table-column :label="t('状态', 'Status')" width="120">
@@ -38,11 +38,12 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg } from '../i18n'
+import { isManager } from '../store'
 
 const rows = ref([])
 const total = ref(0)
@@ -50,6 +51,12 @@ const page = ref(1)
 const limit = ref(10)
 const search = ref('')
 const loading = ref(false)
+
+// 普通用户/用户视图只能看到自己的路由，按用户名搜索没有意义
+const canSearch = computed(() => isManager())
+watch(canSearch, (v) => {
+  if (!v && search.value) { search.value = ''; load(1) }
+})
 
 async function load(p) {
   if (p) page.value = p

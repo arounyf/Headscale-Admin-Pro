@@ -16,7 +16,7 @@
     <div class="page-card list-body">
     <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 920px; max-width: 100%">
       <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="name" :label="t('用户名', 'User')" width="120" show-overflow-tooltip />
+      <el-table-column v-if="isManager()" prop="name" :label="t('用户名', 'User')" width="120" show-overflow-tooltip />
       <el-table-column prop="key" :label="t('密钥', 'Key')" width="300" show-overflow-tooltip />
       <el-table-column :label="t('到期时间', 'Expires')" width="140">
         <template #default="{ row }">
@@ -55,7 +55,7 @@
     </div>
 
     <el-dialog v-model="addDlg" :title="t('新建预授权密钥', 'New pre-auth key')" width="420px">
-      <el-form label-width="90px">
+      <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : '90px'">
         <el-form-item :label="t('可复用', 'Reusable')">
           <el-switch v-model="form.reusable" />
         </el-form-item>
@@ -90,7 +90,9 @@ import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
 import { isManager } from '../store'
+import { useNarrow } from '../useMedia'
 
+const narrow = useNarrow()
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)

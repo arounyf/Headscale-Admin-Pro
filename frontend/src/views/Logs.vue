@@ -14,11 +14,11 @@
     <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 1180px; max-width: 100%">
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="create_time" :label="t('时间', 'Time')" width="170" />
-      <el-table-column prop="name" :label="t('用户', 'User')" width="130" show-overflow-tooltip />
+      <el-table-column v-if="canSearch" prop="name" :label="t('用户', 'User')" width="130" show-overflow-tooltip />
       <el-table-column :label="t('操作', 'Action')" width="150" show-overflow-tooltip>
         <template #default="{ row }">{{ actionText(row) }}</template>
       </el-table-column>
-      <el-table-column :label="t('对象', 'Target')" width="170" show-overflow-tooltip>
+      <el-table-column v-if="canSearch" :label="t('对象', 'Target')" width="170" show-overflow-tooltip>
         <template #default="{ row }">{{ row.target || '—' }}</template>
       </el-table-column>
       <el-table-column :label="t('结果', 'Result')" width="90">

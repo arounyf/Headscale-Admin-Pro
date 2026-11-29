@@ -8,10 +8,15 @@
 
       <el-tabs v-model="tab" class="settings-tabs">
         <el-tab-pane :label="t('基础设置', 'Basic')" name="basic">
-          <el-form :label-width="isEn ? '210px' : '130px'" style="max-width: 720px">
+          <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : (isEn ? '210px' : '130px')" style="max-width: 720px">
             <el-form-item :label="t('服务地址', 'Server URL')">
               <el-input v-model="form.serverUrl" @change="saveField({ SERVER_URL: form.serverUrl })" />
-              <div class="tip">{{ t('headscale 对外提供服务的 URL，修改后需重启 headscale', 'Public URL headscale serves on. Restart headscale after changing it.') }}</div>
+              <div class="tip">
+                {{ t('headscale 对外提供服务的 URL，修改后需重启 headscale', 'Public URL headscale serves on. Restart headscale after changing it.') }}
+                <span v-if="form.serverUrlPending" style="color: var(--el-color-warning); margin-left: 8px">
+                  {{ t('已保存，待重启生效', 'Saved, pending restart') }}
+                </span>
+              </div>
             </el-form-item>
             <el-form-item :label="t('新用户默认天数', 'Default days for new users')">
               <el-input v-model="form.defaultRegDays" style="width: 200px" @change="saveField({ DEFAULT_REG_DAYS: form.defaultRegDays })" />
@@ -37,7 +42,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('MagicDNS 与 DNS', 'MagicDNS & DNS')" name="dns">
-          <el-form :label-width="isEn ? '210px' : '130px'" style="max-width: 720px">
+          <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : (isEn ? '210px' : '130px')" style="max-width: 720px">
             <el-form-item label="MagicDNS">
               <el-switch v-model="form.magicDns" @change="saveDns" />
             </el-form-item>
@@ -57,7 +62,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="t('邮件设置', 'Email')" name="mail">
-          <el-form :label-width="isEn ? '210px' : '130px'" style="max-width: 720px">
+          <el-form :label-position="narrow ? 'top' : 'right'" :label-width="narrow ? 'auto' : (isEn ? '210px' : '130px')" style="max-width: 720px">
             <el-form-item :label="t('邮箱验证注册', 'Email verification for registration')">
               <el-switch v-model="form.emailVerifyReg" @change="(v) => saveField({ EMAIL_VERIFY_REG: onoff(v) })" />
               <div class="tip">{{ t('开启后注册需邮箱验证码；关闭时用图形验证码', 'When enabled, registration requires an email code; otherwise a CAPTCHA is used') }}</div>
@@ -114,11 +119,15 @@
 
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api, { ok } from '../api'
 import { fetchMe } from '../store'
 import { t, apiMsg, isEn } from '../i18n'
+import { useNarrow } from '../useMedia'
 
+const router = useRouter()
+const narrow = useNarrow()
 const tab = ref('basic')
 const savedTip = ref(false)
 const restarting = ref(false)
@@ -136,6 +145,7 @@ const hasOlder = ref(false)
 
 const form = ref({
   serverUrl: '',
+  serverUrlPending: false,
   defaultRegDays: '',
   defaultNodeCount: '',
   openUserReg: false,
@@ -163,6 +173,7 @@ async function load() {
   const d = res.data
   form.value = {
     serverUrl: d.serverUrl || '',
+    serverUrlPending: !!d.serverUrlPending,
     defaultRegDays: d.defaultRegDays || '',
     defaultNodeCount: d.defaultNodeCount || '',
     openUserReg: !!d.openUserReg,
@@ -192,8 +203,10 @@ async function saveField(payload) {
   const res = await api.upset(payload)
   if (!ok(res)) { ElMessage.error(apiMsg(res.msg, '保存失败', 'Failed to save')); return }
   flashSaved()
-  if (res.msg && res.msg.includes('重启')) toastSaved(t('已保存，重启 headscale 后生效', 'Saved. Restart headscale to apply.'))
-  else toastSaved()
+  if (res.msg && res.msg.includes('重启')) {
+    if (payload.SERVER_URL !== undefined) form.value.serverUrlPending = true
+    toastSaved(t('已保存，重启 headscale 后生效', 'Saved. Restart headscale to apply.'))
+  } else toastSaved()
 }
 
 async function saveDns() {
@@ -214,6 +227,8 @@ async function onUserModeChange(v) {
   if (ok(res)) {
     toastSaved()
     await fetchMe(true)
+    // 用户模式下设置页不可见，切过去后离开当前页
+    if (v) router.push('/nodes')
   } else { ElMessage.error(apiMsg(res.msg, '切换失败', 'Failed to switch')); form.value.userMode = !v }
 }
 
@@ -221,8 +236,10 @@ async function restart() {
   restarting.value = true
   try {
     const res = await api.restartHeadscale()
-    if (ok(res)) ElMessage.success(apiMsg(res.msg, '正在重启', 'Restarting headscale. Refresh the page in a few seconds.'))
-    else ElMessage.error(apiMsg(res.msg, '重启失败', 'Failed to restart'))
+    if (ok(res)) {
+      form.value.serverUrlPending = false
+      ElMessage.success(apiMsg(res.msg, '正在重启', 'Restarting headscale. Refresh the page in a few seconds.'))
+    } else ElMessage.error(apiMsg(res.msg, '重启失败', 'Failed to restart'))
   } finally { restarting.value = false }
 }
 
@@ -252,6 +269,11 @@ onBeforeUnmount(() => clearTimeout(savedTimer))
 .auto-hint { font-size: 12px; color: var(--text-3); font-weight: 400; }
 .auto-hint.saved { color: var(--success); }
 .auto-hint { transition: color 0.2s; }
+@media (max-width: 700px) {
+  .tip { margin-left: 0; margin-top: 2px; }
+  .settings-tabs :deep(.el-tabs__item) { padding: 0 14px; font-size: 13.5px; }
+  .log-box { max-height: 52vh; }
+}
 .log-box {
   max-height: 420px;
   overflow: auto;
