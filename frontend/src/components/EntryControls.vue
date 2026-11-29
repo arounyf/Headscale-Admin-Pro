@@ -8,32 +8,33 @@
     <el-tooltip :content="t('切换语言', 'Switch language')" placement="bottom">
       <button class="ctrl lang" type="button" @click="toggleLang">{{ isEn ? '中' : 'EN' }}</button>
     </el-tooltip>
-    <el-popover placement="bottom-end" :width="216" trigger="click">
+    <el-popover placement="bottom-end" :width="248" trigger="click">
       <template #reference>
-        <button class="ctrl" type="button" :aria-label="t('主题色', 'Accent color')">
+        <button class="ctrl" type="button" :aria-label="t('外观主题', 'Theme')">
           <el-icon><Brush /></el-icon>
         </button>
       </template>
-      <div class="accent-grid">
+      <div class="ui-theme-grid">
         <button
-          v-for="(v, k) in ACCENTS"
+          v-for="(v, k) in UI_THEMES"
           :key="k"
           type="button"
-          class="accent-dot"
-          :class="{ active: theme.accent === k }"
-          :style="{ background: v.base }"
-          :title="t(v.zh, v.en)"
-          @click="setAccent(k)"
-        ></button>
+          class="ui-theme"
+          :class="{ active: theme.ui === k }"
+          @click="setUi(k)"
+        >
+          <span class="ui-swatch" :style="{ background: v.preview }"></span>
+          <span class="ui-name">{{ t(v.zh, v.en) }}</span>
+        </button>
       </div>
-      <div class="accent-tip">{{ t('主题色', 'Accent color') }}</div>
+      <div class="accent-tip">{{ t('外观主题', 'Theme') }}</div>
     </el-popover>
   </div>
 </template>
 
 <script setup>
 import { t, toggleLang, isEn } from '../i18n'
-import { theme, toggleTheme, setAccent, ACCENTS } from '../theme'
+import { theme, toggleTheme, setUi, UI_THEMES } from '../theme'
 </script>
 
 <style scoped>
@@ -70,26 +71,40 @@ import { theme, toggleTheme, setAccent, ACCENTS } from '../theme'
 }
 .ctrl.lang { font-size: 12px; font-weight: 600; }
 
-.accent-grid {
+.ui-theme-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  padding: 2px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
-.accent-dot {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 50%;
+.ui-theme {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12.5px;
   cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.accent-dot:hover { transform: scale(1.12); }
-.accent-dot.active {
-  border-color: var(--surface);
-  box-shadow: 0 0 0 2px var(--text-2);
+.ui-theme:hover { border-color: var(--primary); color: var(--text); }
+.ui-theme.active {
+  border-color: var(--primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--primary);
 }
+.ui-swatch {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.ui-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .accent-tip {
   margin-top: 10px;
   text-align: center;
