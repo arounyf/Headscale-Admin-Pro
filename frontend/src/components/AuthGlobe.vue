@@ -48,7 +48,7 @@ function buildNodes() {
   nodes = []
   edges = []
 
-  const N = 2400
+  const N = 2200
 
   // 球面均匀分布 + 位置抖动，避免整齐的网格感
   for (let i = 0; i < N; i++) {
@@ -139,12 +139,39 @@ function onScreen(p) {
 }
 
 function drawHalo() {
-  const halo = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.12)
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.16)
   halo.addColorStop(0, `rgba(${color}, 0.22)`)
   halo.addColorStop(1, `rgba(${color}, 0)`)
   ctx.fillStyle = halo
   ctx.beginPath()
-  ctx.arc(cx, cy, R * 1.12, 0, Math.PI * 2)
+  ctx.arc(cx, cy, R * 1.16, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+// 球面明暗：左上受光、右下背光，让网络线有落在球面上的体积感
+function drawBody() {
+  const body = ctx.createRadialGradient(
+    cx - R * 0.32, cy - R * 0.58, R * 0.05,
+    cx, cy, R,
+  )
+  body.addColorStop(0, `rgba(${color}, 0.10)`)
+  body.addColorStop(0.55, `rgba(${color}, 0.045)`)
+  body.addColorStop(1, 'rgba(0, 0, 0, 0.22)')
+  ctx.fillStyle = body
+  ctx.beginPath()
+  ctx.arc(cx, cy, R, 0, Math.PI * 2)
+  ctx.fill()
+}
+
+// 球体边缘的大气光环
+function drawAtmosphere() {
+  const g = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, R * 1.01)
+  g.addColorStop(0, `rgba(${color}, 0)`)
+  g.addColorStop(0.6, `rgba(${color}, 0.20)`)
+  g.addColorStop(1, `rgba(${color}, 0)`)
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2)
   ctx.fill()
 }
 
@@ -160,11 +187,12 @@ function drawNetwork() {
     // 纬线侧视时会被投影成横贯画面的长线，跳过这些过长边
     const dx = b.x - a.x
     const dy = b.y - a.y
-    if (dx * dx + dy * dy > 160 * 160) continue
+    if (dx * dx + dy * dy > 110 * 110) continue
 
     const depth = (a.z + b.z) / 2
-    ctx.strokeStyle = `rgba(${color}, ${0.12 + depth * 0.30})`
-    ctx.lineWidth = 0.8
+    const k = Math.pow(Math.max(0, depth), 1.5)
+    ctx.strokeStyle = `rgba(${color}, ${0.03 + k * 0.55})`
+    ctx.lineWidth = 0.5 + depth * 1.0
     ctx.beginPath()
     ctx.moveTo(a.x, a.y)
     ctx.lineTo(b.x, b.y)
@@ -177,16 +205,17 @@ function drawNetwork() {
 
     const d = p.z
     const node = nodes[i]
-    const r = (node.hub ? 1.8 : 1.0) + d * (node.hub ? 2.2 : 1.6)
+    const k = Math.pow(Math.max(0, d), 1.3)
+    const r = (node.hub ? 2.0 : 0.9) + k * (node.hub ? 2.6 : 2.0)
 
-    ctx.fillStyle = `rgba(${color}, ${0.36 + d * 0.58})`
+    ctx.fillStyle = `rgba(${color}, ${0.14 + k * 0.82})`
     ctx.beginPath()
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
     ctx.fill()
 
     if (node.hub) {
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 5)
-      g.addColorStop(0, `rgba(${color}, 0.30)`)
+      g.addColorStop(0, `rgba(${color}, ${0.10 + k * 0.30})`)
       g.addColorStop(1, `rgba(${color}, 0)`)
       ctx.fillStyle = g
       ctx.beginPath()
@@ -196,8 +225,22 @@ function drawNetwork() {
   }
 }
 
+function drawSheen() {
+  // 左上方向的柔光，强调球面朝向
+  const g = ctx.createRadialGradient(
+    cx - R * 0.35, cy - R * 0.55, R * 0.05,
+    cx - R * 0.35, cy - R * 0.55, R * 1.1,
+  )
+  g.addColorStop(0, 'rgba(255, 255, 255, 0.10)')
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(cx, cy, R, Math.PI, Math.PI * 2)
+  ctx.fill()
+}
+
 function drawRim() {
-  ctx.strokeStyle = `rgba(${color}, 0.5)`
+  ctx.strokeStyle = `rgba(${color}, 0.55)`
   ctx.lineWidth = 1.6
   ctx.beginPath()
   ctx.arc(cx, cy, R, 0, Math.PI * 2)
@@ -316,7 +359,10 @@ function draw() {
   if (!reduced) rot += 0.0016
 
   drawHalo()
+  drawBody()
   drawNetwork()
+  drawSheen()
+  drawAtmosphere()
   drawRim()
   drawOrbit()
   drawSatellite(0.9 + rot * 2.4)
