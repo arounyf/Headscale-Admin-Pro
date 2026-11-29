@@ -1,4 +1,3 @@
-import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { computed, reactive } from 'vue'
 import elementZhCn from 'element-plus/es/locale/lang/zh-cn'
 import elementEn from 'element-plus/es/locale/lang/en'
