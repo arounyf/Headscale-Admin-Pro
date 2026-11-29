@@ -22,6 +22,7 @@
         <div class="section-title">{{ t('常规', 'General') }}</div>
         <div class="rows">
           <div class="row"><span class="k">{{ t('所属用户', 'Managed by') }}</span><span class="v">{{ node.userName || '-' }}</span></div>
+          <div class="row"><span class="k">{{ t('注册时间', 'Registered') }}</span><span class="v">{{ node.createdAt || '-' }}</span></div>
           <div class="row">
             <span class="k">{{ t('机器名', 'Machine name') }}</span>
             <span class="v">{{ node.hostname || '-' }}<button v-if="node.hostname" class="copy" @click="copy(node.hostname)">{{ t('复制', 'Copy') }}</button></span>

@@ -284,7 +284,7 @@ async function loadLive() {
       // 每次进页面都应该直接是完整曲线，而不是从左往右重新画一遍。
       animation: false,
       tooltip: { trigger: 'axis', valueFormatter: (v) => fmtSpeed(v) },
-      grid: { left: 62, right: 42, top: 34, bottom: 30 },
+      grid: { left: 62, right: 66, top: 34, bottom: 30 },
       xAxis: {
         type: 'category',
         boundaryGap: false,
@@ -293,18 +293,31 @@ async function loadLive() {
         axisTick: { show: false },
         axisLabel: { color: axisColor, hideOverlap: true },
       },
-      yAxis: {
-        type: 'value',
-        name: 'B/s',
-        nameTextStyle: { color: axisColor, padding: [0, 0, 4, 0] },
-        axisLabel: { formatter: (v) => fmtBytes(v), color: axisColor },
-        splitLine: { lineStyle: { color: splitColor } },
-      },
-      series: [
-        { name: t('发送', 'Sent'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.sent },
-        { name: t('接收', 'Received'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.recv },
+      // 发送和接收经常差两三个数量级，共用一根轴时发小的一边会贴底看不见，
+      // 所以各用一根轴（左边接收、右边发送），两条曲线都能看清。
+      yAxis: [
+        {
+          type: 'value',
+          name: t('接收 B/s', 'Received B/s'),
+          position: 'left',
+          nameTextStyle: { color: axisColor, padding: [0, 0, 4, 0] },
+          axisLabel: { formatter: (v) => fmtBytes(v), color: axisColor },
+          splitLine: { lineStyle: { color: splitColor } },
+        },
+        {
+          type: 'value',
+          name: t('发送 B/s', 'Sent B/s'),
+          position: 'right',
+          nameTextStyle: { color: axisColor, padding: [0, 0, 4, 0] },
+          axisLabel: { formatter: (v) => fmtBytes(v), color: axisColor },
+          splitLine: { show: false },
+        },
       ],
-    }, { replaceMerge: ['series'] })
+      series: [
+        { name: t('发送', 'Sent'), type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.sent },
+        { name: t('接收', 'Received'), type: 'line', yAxisIndex: 0, smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.recv },
+      ],
+    }, { replaceMerge: ['series', 'yAxis'] })
   } catch (e) {
     // 重启过程中接口会短暂失败，保留上一次的图，等下一拍恢复
   }

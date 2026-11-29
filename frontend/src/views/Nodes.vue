@@ -25,7 +25,7 @@
       v-loading="loading"
       size="small"
       table-layout="fixed"
-      style="width: 1110px; max-width: 100%"
+      style="width: 1130px; max-width: 100%"
       :default-sort="{ prop: 'online', order: 'descending' }"
       @sort-change="onSort"
     >
@@ -39,12 +39,12 @@
         </template>
       </el-table-column>
       <el-table-column prop="name" :label="t('节点名', 'Node name')" width="160" show-overflow-tooltip sortable="custom" />
-      <el-table-column prop="ip" :label="t('IP地址', 'IP address')" width="220" sortable="custom">
+      <el-table-column prop="ip" :label="t('IP地址', 'IP address')" width="150" sortable="custom">
         <template #default="{ row }">
           <span v-for="ip in (row.ip || '').split(', ').filter((i) => i && !i.includes(':'))" :key="ip" class="ip-chip">{{ ip }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="online" :label="t('状态', 'Status')" width="180" sortable="custom">
+      <el-table-column prop="online" :label="t('状态', 'Status')" width="275" sortable="custom">
         <template #default="{ row }">
           <el-tag :type="row.online ? 'success' : 'info'" size="small">{{ row.online ? t('在线', 'Online') : t('离线', 'Offline') }}</el-tag>
           <el-tag v-if="row.isExitNode" size="small" style="margin-left: 4px">Exit</el-tag>
@@ -59,7 +59,7 @@
           <span :style="{ color: row.online ? '#10b981' : 'var(--text-3)' }">{{ relativeTime(row.lastTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('操作', 'Actions')" width="200">
+      <el-table-column :label="t('操作', 'Actions')" width="190">
         <template #default="{ row }">
           <el-button size="small" link type="primary" @click="openEdit(row)">{{ t('编辑', 'Edit') }}</el-button>
           <el-button size="small" link @click="openNodeDetail(row)">{{ t('查看', 'View') }}</el-button>

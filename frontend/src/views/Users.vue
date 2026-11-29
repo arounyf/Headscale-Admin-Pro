@@ -342,8 +342,8 @@ function renderStatsChart() {
     series: [
       { name: t('发送', 'Sent'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.sent },
       { name: t('接收', 'Received'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.recv },
-      { name: t('登录次数', 'Logins'), type: 'line', yAxisIndex: 1, step: 'end', showSymbol: false, data: d.logins },
-      { name: t('创建节点', 'Created nodes'), type: 'line', yAxisIndex: 1, step: 'end', showSymbol: false, lineStyle: { width: 2 }, data: d.nodes },
+      { name: t('登录次数', 'Logins'), type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, data: d.logins },
+      { name: t('创建节点', 'Created nodes'), type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, lineStyle: { width: 2 }, data: d.nodes },
     ],
   }, true)
 }

@@ -21,9 +21,64 @@ export function t(zh, en, vars) {
   return s
 }
 
-// 后端返回的提示都是中文；英文模式下改用前端翻译的兜底文案。
+// 后端提示大部分是中文，少量是 headscale 原样返回的英文。英文模式下：
+// 英文原文直接显示；中文命中映射的显示映射；其余用调用方给的英文兜底。
+const BACKEND_EN = {
+  '验证码错误': 'Invalid verification code',
+  '用户名或密码错误': 'Incorrect username or password',
+  '当前服务器已关闭对外注册': 'Registration is disabled on this server',
+  '用户名与邮箱不匹配': 'Username and email do not match',
+  '请填写用户名和邮箱': 'Enter your username and email',
+  '请输入有效的邮箱地址': 'Enter a valid email address',
+  '新密码已发送至邮箱，请查收': 'New password sent to your email',
+  '验证码已发送至邮箱，请查收': 'Verification code sent to your email',
+  '注册成功，请登录': 'Registered. Please sign in',
+  '当前密码不正确': 'Current password is incorrect',
+  '两次输入的新密码不一致': 'The new passwords do not match',
+  '新密码长度需为 6 到 16 个字符': 'New password must be 6-16 characters',
+  '需要管理员权限': 'Administrator permission required',
+  '未登录': 'Not signed in',
+  '缺少参数': 'Missing parameters',
+  '非法请求': 'Invalid request',
+  '节点不存在': 'Node not found',
+  '节点添加成功': 'Node added',
+  '删除成功': 'Deleted',
+  '修改成功': 'Updated',
+  '更新成功': 'Updated',
+  '标签已更新': 'Tags updated',
+  '删除失败，无法删除admin用户': 'The admin user cannot be deleted',
+  '停用失败，无法停用admin用户': 'The admin user cannot be disabled',
+  'ACL 已保存并生效': 'ACL saved and applied',
+  'DNS 配置已保存，重启 headscale 后生效': 'DNS saved. Restart headscale to apply.',
+  '正在重启 headscale，稍等几秒后刷新页面': 'Restarting headscale. Refresh in a few seconds.',
+  '节点名称不能为空': 'Node name cannot be empty',
+}
+
+const BACKEND_PATTERNS = [
+  [/^登录失败次数过多，请 (\d+) 分钟后再试$/, 'Too many failed attempts. Try again in $1 minutes'],
+  [/^邮件发送失败：(.+)$/, 'Failed to send email: $1'],
+  [/^保存失败：(.+)$/, 'Failed to save: $1'],
+  [/^删除失败：(.+)$/, 'Failed to delete: $1'],
+  [/^写入配置失败：(.+)$/, 'Failed to write config: $1'],
+  [/^写入 DNS 配置失败：(.+)$/, 'Failed to write DNS config: $1'],
+  [/^读取失败[:：]\s*(.+)$/, 'Failed to read: $1'],
+]
+
 export function apiMsg(resMsg, zh, en) {
-  if (i18n.lang === 'en') return en ?? zh
+  const msg = String(resMsg ?? '').trim()
+
+  if (i18n.lang === 'en') {
+    if (!msg) return en ?? zh
+    // headscale 自己返回的英文错误原样显示，不要用泛化的兜底把它吃掉
+    if (!/[一-鿿]/.test(msg)) return msg
+    if (BACKEND_EN[msg]) return BACKEND_EN[msg]
+    for (const [re, out] of BACKEND_PATTERNS) {
+      if (re.test(msg)) return msg.replace(re, out)
+    }
+
+    return en ?? zh
+  }
+
   return resMsg || zh
 }
 
