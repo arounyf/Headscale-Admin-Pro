@@ -338,12 +338,12 @@ body {
 }
 
 .login-art {
-  width: 360px;
-  height: 360px;
+  width: clamp(300px, 52vw, 780px);
+  height: clamp(300px, 52vw, 780px);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 18px;
+  margin-bottom: 8px;
   position: relative;
   animation: float 7s ease-in-out infinite;
 }
