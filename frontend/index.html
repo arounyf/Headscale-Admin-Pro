@@ -8,10 +8,42 @@
     <link rel="icon" type="image/svg+xml" href="/web/favicon.svg" />
     <title>异地组网管理中心</title>
     <script>
-      // 首屏前就应用主题/语言，避免亮色闪一下
+      // 首屏前就应用主题/语言/主题色，避免闪一下
       try {
-        if (localStorage.getItem('hs-theme') === 'dark') document.documentElement.classList.add('dark')
+        var dark = localStorage.getItem('hs-theme') === 'dark'
+        if (dark) document.documentElement.classList.add('dark')
         if (localStorage.getItem('hs-lang') === 'en') document.documentElement.lang = 'en'
+
+        var accents = {
+          blue: ['#5d87ff', '#4570ea', '#8b6bff'],
+          cyan: ['#06b6d4', '#0891b2', '#22d3ee'],
+          green: ['#10b981', '#059669', '#34d399'],
+          purple: ['#8b5cf6', '#7c3aed', '#a78bfa'],
+          orange: ['#f59e0b', '#d97706', '#fbbf24'],
+          pink: ['#ec4899', '#db2777', '#f472b6']
+        }
+        var t = accents[localStorage.getItem('hs-accent')] || accents.blue
+        var rgb = function (h) {
+          h = h.replace('#', '')
+          return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
+        }
+        var mix = function (a, b, r) {
+          var A = rgb(a), B = rgb(b)
+          return '#' + A.map(function (v, i) {
+            return Math.round(v * (1 - r) + B[i] * r).toString(16).padStart(2, '0')
+          }).join('')
+        }
+        var s = document.documentElement.style
+        var bg = dark ? '#151b26' : '#ffffff'
+        s.setProperty('--primary', t[0])
+        s.setProperty('--primary-2', t[1])
+        s.setProperty('--primary-rgb', rgb(t[0]).join(', '))
+        s.setProperty('--accent-2', t[2])
+        s.setProperty('--el-color-primary', t[0])
+        ;[3, 5, 7, 8, 9].forEach(function (n) {
+          s.setProperty('--el-color-primary-light-' + n, mix(t[0], bg, n / 10))
+        })
+        s.setProperty('--el-color-primary-dark-2', dark ? mix(t[0], '#ffffff', 0.2) : t[1])
       } catch (e) {}
     </script>
   </head>

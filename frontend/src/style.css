@@ -10,6 +10,8 @@
   --border-2: #e4e7ed;
   --primary: #5d87ff;
   --primary-2: #4570ea;
+  --primary-rgb: 93, 135, 255;
+  --accent-2: #8b6bff;
   --success: #67c23a;
   --danger: #f56c6c;
   --warn: #e6a23c;
@@ -111,7 +113,7 @@ body {
   width: 3px;
   height: 15px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #5d87ff, #8b6bff);
+  background: linear-gradient(180deg, var(--primary), var(--accent-2));
   flex-shrink: 0;
 }
 
@@ -160,7 +162,7 @@ body {
 }
 .el-button:not(.is-link):not(.is-text):not(.is-disabled):hover { transform: translateY(-1px); }
 .el-button:not(.is-link):not(.is-text):not(.is-disabled):active { transform: translateY(0) scale(0.97); }
-.el-button--primary { box-shadow: 0 4px 12px rgba(93, 135, 255, 0.25); }
+.el-button--primary { box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.25); }
 .el-table__body td.el-table__cell { transition: background-color 0.18s ease; }
 
 /* ===== 输入框：浅底内描边，聚焦时白底 + 柔光环 ===== */
@@ -201,8 +203,8 @@ body {
   transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
-    0 0 0 4px rgba(93, 135, 255, 0.1),
-    0 6px 16px rgba(93, 135, 255, 0.1);
+    0 0 0 4px rgba(var(--primary-rgb), 0.1),
+    0 6px 16px rgba(var(--primary-rgb), 0.1);
 }
 .el-input__prefix,
 .el-input__suffix { transition: color 0.2s ease; }
@@ -226,8 +228,8 @@ body {
   background-color: #fff;
   box-shadow:
     0 0 0 1px var(--primary) inset,
-    0 0 0 4px rgba(93, 135, 255, 0.1),
-    0 6px 16px rgba(93, 135, 255, 0.1);
+    0 0 0 4px rgba(var(--primary-rgb), 0.1),
+    0 6px 16px rgba(var(--primary-rgb), 0.1);
 }
 .el-input.is-disabled .el-input__wrapper,
 .el-textarea.is-disabled .el-textarea__inner {
@@ -312,7 +314,7 @@ body {
 .login-left {
   flex: 1;
   background:
-    radial-gradient(700px 420px at 12% 8%, rgba(93, 135, 255, 0.22), transparent 60%),
+    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.22), transparent 60%),
     radial-gradient(700px 520px at 88% 95%, rgba(180, 141, 243, 0.2), transparent 55%),
     linear-gradient(160deg, #eef3ff 0%, #f6f8ff 55%, #f3f0ff 100%);
   display: flex;
@@ -328,7 +330,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(93, 135, 255, 0.12) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(var(--primary-rgb), 0.12) 1px, transparent 1px);
   background-size: 28px 28px;
   pointer-events: none;
 }
@@ -337,7 +339,7 @@ body {
   width: 260px;
   height: 260px;
   border-radius: 40% 60% 55% 45% / 45% 40% 60% 55%;
-  background: linear-gradient(135deg, rgba(93, 135, 255, 0.18), rgba(180, 141, 243, 0.16));
+  background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.18), rgba(180, 141, 243, 0.16));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -355,7 +357,7 @@ body {
   width: 128px;
   height: 128px;
   border-radius: 34px;
-  box-shadow: 0 20px 46px rgba(93, 135, 255, 0.38);
+  box-shadow: 0 20px 46px rgba(var(--primary-rgb), 0.38);
 }
 
 .login-mobile-brand {
@@ -476,7 +478,7 @@ body {
   padding: 1px 7px;
   margin: 1px 4px 1px 0;
   border-radius: 6px;
-  background: rgba(93, 135, 255, 0.08);
+  background: rgba(var(--primary-rgb), 0.08);
   color: var(--primary);
   font-family: Menlo, Monaco, Consolas, monospace;
   font-size: 11.5px;
@@ -526,7 +528,7 @@ html.dark .el-select__wrapper.is-focused {
   transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
-    0 0 0 4px rgba(93, 135, 255, 0.18),
+    0 0 0 4px rgba(var(--primary-rgb), 0.18),
     0 6px 16px rgba(0, 0, 0, 0.35);
 }
 html.dark .el-textarea__inner {
@@ -538,7 +540,7 @@ html.dark .el-textarea__inner:focus {
   background-color: #0f1620;
   box-shadow:
     0 0 0 1px var(--primary) inset,
-    0 0 0 4px rgba(93, 135, 255, 0.18),
+    0 0 0 4px rgba(var(--primary-rgb), 0.18),
     0 6px 16px rgba(0, 0, 0, 0.35);
 }
 html.dark .el-input__inner::placeholder,
@@ -553,7 +555,7 @@ html.dark .el-pagination .el-select__wrapper { background-color: #111823; }
 html.dark .login-page { background: #0d121b; }
 html.dark .login-left {
   background:
-    radial-gradient(700px 420px at 12% 8%, rgba(93, 135, 255, 0.16), transparent 60%),
+    radial-gradient(700px 420px at 12% 8%, rgba(var(--primary-rgb), 0.16), transparent 60%),
     radial-gradient(700px 520px at 88% 95%, rgba(180, 141, 243, 0.14), transparent 55%),
     linear-gradient(160deg, #101725 0%, #0d121b 55%, #12101c 100%);
 }

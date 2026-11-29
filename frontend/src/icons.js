@@ -2,6 +2,7 @@
 // （约 4MB 源码）打进 element chunk。
 import {
   ArrowDown,
+  Brush,
   CopyDocument,
   Cpu,
   Document,
@@ -25,6 +26,7 @@ import {
 
 export const panelIcons = {
   ArrowDown,
+  Brush,
   CopyDocument,
   Cpu,
   Document,
