@@ -61,11 +61,11 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import logoUrl from '../assets/logo.svg'
 import EntryControls from '../components/EntryControls.vue'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { User, Lock, Key } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { auth, fetchMe } from '../store'

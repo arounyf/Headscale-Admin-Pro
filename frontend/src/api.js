@@ -1,5 +1,5 @@
+import { ElMessage } from 'element-plus/es/components/message/index'
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
 
 const http = axios.create({ timeout: 20000, withCredentials: true })
 

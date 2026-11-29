@@ -52,8 +52,8 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, isEn } from '../i18n'

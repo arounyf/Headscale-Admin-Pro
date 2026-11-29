@@ -76,8 +76,8 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import api, { ok } from '../api'
 import { t } from '../i18n'
 

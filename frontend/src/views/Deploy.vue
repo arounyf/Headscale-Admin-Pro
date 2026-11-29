@@ -72,8 +72,8 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, reactive, ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import { CopyDocument, InfoFilled } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t } from '../i18n'

@@ -31,11 +31,12 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import logoUrl from '../assets/logo.svg'
 import EntryControls from '../components/EntryControls.vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Key, Message } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'

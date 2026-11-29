@@ -110,10 +110,11 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import logoUrl from '../assets/logo.svg'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { ok } from '../api'
 import { auth, fetchMe, isManager, isManagerRole, clearAuth } from '../store'
 import { t, toggleLang, isEn, apiMsg, okCancel } from '../i18n'

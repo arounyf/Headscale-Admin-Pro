@@ -83,8 +83,9 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import TablePager from '../components/TablePager.vue'
 import api, { ok } from '../api'

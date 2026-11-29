@@ -36,8 +36,8 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import TablePager from '../components/TablePager.vue'
 import api, { ok } from '../api'

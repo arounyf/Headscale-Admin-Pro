@@ -118,9 +118,9 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import api, { ok } from '../api'
 import { fetchMe } from '../store'
 import { t, apiMsg, isEn } from '../i18n'

@@ -132,9 +132,15 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessageBox } from 'element-plus/es/components/message-box/index'
 import { onMounted, ref, watch } from 'vue'
-import * as echarts from 'echarts'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 import { Search, Refresh } from '@element-plus/icons-vue'
 import TablePager from '../components/TablePager.vue'
 import api, { ok } from '../api'
