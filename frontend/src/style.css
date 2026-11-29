@@ -321,9 +321,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   padding: 40px;
-  padding-top: clamp(90px, 15vh, 180px);
   position: relative;
   z-index: 1;
   overflow: hidden;
@@ -378,9 +377,9 @@ body {
 
 .login-slogan {
   position: relative;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: clamp(32px, 3.4vw, 46px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
   z-index: 2;
   background: linear-gradient(90deg, var(--primary), var(--accent-2), var(--primary));
   background-size: 220% 100%;
@@ -388,6 +387,7 @@ body {
   background-clip: text;
   color: transparent;
   animation: slogan-shine 7s linear infinite;
+  filter: drop-shadow(0 2px 14px rgba(255, 255, 255, 0.85));
 }
 @keyframes slogan-shine {
   to { background-position: 220% 0; }
@@ -395,10 +395,11 @@ body {
 
 .login-slogan-sub {
   position: relative;
-  margin-top: 8px;
+  margin-top: 12px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: 15px;
   z-index: 2;
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.9);
 }
 
 .login-right {
@@ -602,7 +603,8 @@ html.dark .login-left {
     radial-gradient(700px 520px at 88% 95%, rgba(var(--accent-2-rgb, var(--primary-rgb)), 0.14), transparent 58%);
 }
 html.dark .login-left::before { opacity: 0.35; }
-html.dark .login-slogan-sub { color: var(--text-3); }
+html.dark .login-slogan { filter: drop-shadow(0 2px 16px rgba(0, 0, 0, 0.7)); }
+html.dark .login-slogan-sub { color: var(--text-3); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8); }
 html.dark .captcha-img { filter: brightness(0.92); }
 
 html.dark .el-dialog { background: var(--surface); }
