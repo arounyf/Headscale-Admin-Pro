@@ -298,10 +298,21 @@ func (h *Headscale) WebLogout(w http.ResponseWriter, r *http.Request) {
 	webJSON(w, http.StatusOK, map[string]any{"code": 0, "msg": "已退出"})
 }
 
+// webLoginURL 返回前端登录页地址。v5.8 的前端是 Vue hash 路由，登录页在
+// /web/#/login（不再是 layui 时代的 /web/login.html）。redirect 是登录成功后
+// 要回到的服务端路径，比如节点注册页 /register/<auth_id>。
+func webLoginURL(redirect string) string {
+	if redirect == "" {
+		return "/web/#/login"
+	}
+
+	return "/web/#/login?redirect=" + url.QueryEscape(redirect)
+}
+
 // WebLogoutPage GET /logout —— 浏览器直接访问的退出地址（layui 后台兜底）。
 func (h *Headscale) WebLogoutPage(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: webCookieName, Value: "", Path: "/", MaxAge: -1})
-	http.Redirect(w, r, "/web/login.html", http.StatusFound)
+	http.Redirect(w, r, webLoginURL(""), http.StatusFound)
 }
 
 // WebMe GET /api/web/me
@@ -1806,7 +1817,7 @@ func (h *Headscale) WebStatic() http.Handler {
 		// 旧的独立认证页面放行
 		if (path == "" || path == "/" || strings.HasSuffix(name, ".html")) && name != "login.html" && name != "register.html" && name != "reg.html" && name != "forgot.html" {
 			if _, ok := h.webSessionUser(r); !ok {
-				http.Redirect(w, r, "/web/login.html", http.StatusFound)
+				http.Redirect(w, r, webLoginURL(""), http.StatusFound)
 				return
 			}
 		}
@@ -1817,7 +1828,7 @@ func (h *Headscale) WebStatic() http.Handler {
 
 // ---------- 图形验证码 ----------
 //
-// 登录页（/web/login.html）里的 <img src="/get_captcha?captcha_uuid=...">。
+// 登录页（/web/#/login）里的 <img src="/get_captcha?captcha_uuid=...">。
 // 原版面板用 Python 的 captcha 库画位图，这里不引第三方依赖，直接输出 SVG：
 // 浏览器认、体积小；字形再加旋转、弯曲、噪点和位移滤镜，脚本识别难度高很多。
 //
@@ -2543,9 +2554,7 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 
 	user, ok := h.webSessionUser(r)
 	if !ok {
-		http.Redirect(w, r,
-			"/web/login.html?redirect="+url.QueryEscape("/register/"+authID),
-			http.StatusFound)
+		http.Redirect(w, r, webLoginURL("/register/"+authID), http.StatusFound)
 
 		return
 	}
@@ -2599,9 +2608,7 @@ func (h *Headscale) PanelRegisterPage(w http.ResponseWriter, r *http.Request) {
 func (h *Headscale) PanelRegisterDone(w http.ResponseWriter, r *http.Request) {
 	ctx, ok := h.panelCtx(r)
 	if !ok {
-		http.Redirect(w, r,
-			"/web/login.html?redirect="+url.QueryEscape(r.URL.RequestURI()),
-			http.StatusFound)
+		http.Redirect(w, r, webLoginURL(r.URL.RequestURI()), http.StatusFound)
 
 		return
 	}
