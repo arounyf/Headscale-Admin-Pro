@@ -19,8 +19,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openRule('acl')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!policy.acls.length" class="pe-empty">{{ t('还没有访问规则。', 'No access rules are defined yet.') }}</div>
+        <div v-if="policy.acls.length" class="pe-list">
           <div v-for="(rule, index) in policy.acls" :key="'acl-' + index" class="pe-row">
             <div class="pe-main">
               <span class="pe-action" :class="{ allow: rule.action === 'accept' }">{{ actionLabel(rule.action) }}</span>
@@ -45,8 +44,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openRule('grant')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!policy.grants.length" class="pe-empty">{{ t('还没有授权规则。', 'No grants are defined yet.') }}</div>
+        <div v-if="policy.grants.length" class="pe-list">
           <div v-for="(grant, index) in policy.grants" :key="'grant-' + index" class="pe-row">
             <div class="pe-main">
               <span class="pe-chips"><span v-for="value in grant.src" :key="value" class="pe-chip">{{ value }}</span></span>
@@ -78,8 +76,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openRule('ssh')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!policy.ssh.length" class="pe-empty">{{ t('还没有 SSH 规则。', 'No SSH rules are defined yet.') }}</div>
+        <div v-if="policy.ssh.length" class="pe-list">
           <div v-for="(rule, index) in policy.ssh" :key="'ssh-' + index" class="pe-row">
             <div class="pe-main">
               <span class="pe-action" :class="{ allow: rule.action === 'accept' }">{{ actionLabel(rule.action) }}</span>
@@ -105,8 +102,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openHost('')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!hostEntries.length" class="pe-empty">{{ t('还没有主机。', 'No hosts are defined yet.') }}</div>
+        <div v-if="hostEntries.length" class="pe-list">
           <div v-for="[name, value] in hostEntries" :key="name" class="pe-row">
             <div class="pe-main">
               <span class="pe-key">{{ name }}</span>
@@ -128,8 +124,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openApprover()">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!approverEntries.length" class="pe-empty">{{ t('还没有自动批准规则。', 'No auto approvers are defined yet.') }}</div>
+        <div v-if="approverEntries.length" class="pe-list">
           <div v-for="entry in approverEntries" :key="entry.key" class="pe-row">
             <div class="pe-main">
               <span class="pe-key">{{ entry.target === null ? t('出口节点', 'Exit nodes') : entry.target }}</span>
@@ -154,8 +149,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openNamed('group', '')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!groupEntries.length" class="pe-empty">{{ t('还没有分组。', 'No groups are defined yet.') }}</div>
+        <div v-if="groupEntries.length" class="pe-list">
           <div v-for="[name, members] in groupEntries" :key="name" class="pe-row">
             <div class="pe-main">
               <span class="pe-key">{{ name }}</span>
@@ -178,8 +172,7 @@
           </div>
           <el-button type="primary" plain :icon="Plus" @click="openNamed('tag', '')">{{ t('添加', 'Add') }}</el-button>
         </div>
-        <div class="pe-list">
-          <div v-if="!tagEntries.length" class="pe-empty">{{ t('还没有标签。', 'No tags are defined yet.') }}</div>
+        <div v-if="tagEntries.length" class="pe-list">
           <div v-for="[name, owners] in tagEntries" :key="name" class="pe-row">
             <div class="pe-main">
               <span class="pe-key">{{ name }}</span>
@@ -791,7 +784,6 @@ function removeApprover(entry) {
 .pe-usage { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pe-actions { flex: none; display: flex; align-items: center; }
 .pe-actions .el-button + .el-button { margin-left: 2px; }
-.pe-empty { padding: 18px 12px; text-align: center; font-size: 12.5px; color: var(--text-3); }
 
 .dlg-desc { margin: -2px 0 16px; font-size: 12.5px; line-height: 1.55; color: var(--text-3); }
 .df-list { display: flex; flex-direction: column; gap: 16px; }
