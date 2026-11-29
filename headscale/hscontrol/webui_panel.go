@@ -3,10 +3,12 @@ package hscontrol
 import (
 	"bufio"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -121,7 +123,11 @@ func panelPage(r *http.Request) (int, int, int) {
 	if page < 1 {
 		page = 1
 	}
-	if limit <= 0 {
+	// limit < 0 表示「显示全部」：不分页，返回一整页。
+	if limit < 0 {
+		return page, 0, 0
+	}
+	if limit == 0 {
 		limit = 10
 	}
 	if limit > 500 {
@@ -129,6 +135,109 @@ func panelPage(r *http.Request) (int, int, int) {
 	}
 
 	return page, limit, (page - 1) * limit
+}
+
+// panelSortParams 读取前端 el-table 的排序参数。
+// el-table 给的是 ascending/descending，这里统一成 asc/desc；
+// 没点过排序时返回空 order，调用方使用该列表的默认顺序。
+func panelSortParams(r *http.Request) (string, string) {
+	// 列名保留原样：行数据的键是 camelCase（userName、nodeName、lastTime），
+	// 转小写后 panelSortRows 取不到值，排序会静默失效。
+	key := strings.TrimSpace(r.URL.Query().Get("sort"))
+	order := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("order")))
+
+	switch order {
+	case "ascending":
+		order = "asc"
+	case "descending":
+		order = "desc"
+	}
+	if order != "asc" && order != "desc" {
+		return key, ""
+	}
+
+	return key, order
+}
+
+func panelNumber(v any) (float64, bool) {
+	switch x := v.(type) {
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case uint:
+		return float64(x), true
+	case uint64:
+		return float64(x), true
+	case float64:
+		return x, true
+	default:
+		return 0, false
+	}
+}
+
+func panelString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.ToLower(x)
+	case bool:
+		if x {
+			return "1"
+		}
+
+		return "0"
+	case nil:
+		return ""
+	default:
+		return strings.ToLower(fmt.Sprint(x))
+	}
+}
+
+func panelCompare(a, b any) int {
+	af, aok := panelNumber(a)
+	bf, bok := panelNumber(b)
+	if aok && bok {
+		switch {
+		case af < bf:
+			return -1
+		case af > bf:
+			return 1
+		default:
+			return 0
+		}
+	}
+
+	return strings.Compare(panelString(a), panelString(b))
+}
+
+// panelSortRows 按列排序；key 或 order 为空时保留 rows 现有顺序。
+func panelSortRows(rows []map[string]any, key, order string) {
+	if key == "" || order == "" {
+		return
+	}
+	desc := order == "desc"
+
+	sort.SliceStable(rows, func(i, j int) bool {
+		c := panelCompare(rows[i][key], rows[j][key])
+		if desc {
+			return c > 0
+		}
+
+		return c < 0
+	})
+}
+
+// panelIPKey 取行里第一个 IPv4 转成整数，用于 IP 列排序；
+// 没有 IPv4 时退回 0，按字符串顺序排在后面。
+func panelIPKey(v any) uint32 {
+	for _, part := range strings.Split(panelString(v), ",") {
+		ip := net.ParseIP(strings.TrimSpace(part))
+		if ip != nil && ip.To4() != nil {
+			return binary.BigEndian.Uint32(ip.To4())
+		}
+	}
+
+	return 0
 }
 
 // panelISOFromWall 把面板存的裸墙钟串转成带偏移的 RFC3339。
@@ -338,6 +447,39 @@ func (h *Headscale) PanelNodes(w http.ResponseWriter, r *http.Request) {
 			"hasSubnets":     hasSubnet,
 			"approvedRoutes": strings.Join(approved, ", "),
 		})
+	}
+
+	sortKey, order := panelSortParams(r)
+	if order == "" {
+		// 默认：在线节点在前；同为在线按最后在线时间倒序；最后按 IP。
+		sort.SliceStable(rows, func(i, j int) bool {
+			ai, _ := rows[i]["online"].(bool)
+			aj, _ := rows[j]["online"].(bool)
+			if ai != aj {
+				return ai
+			}
+
+			li := panelString(rows[i]["lastTime"])
+			lj := panelString(rows[j]["lastTime"])
+			if li != lj {
+				return li > lj
+			}
+
+			return panelIPKey(rows[i]["ip"]) < panelIPKey(rows[j]["ip"])
+		})
+	} else if sortKey == "ip" {
+		desc := order == "desc"
+
+		sort.SliceStable(rows, func(i, j int) bool {
+			a, b := panelIPKey(rows[i]["ip"]), panelIPKey(rows[j]["ip"])
+			if desc {
+				return a > b
+			}
+
+			return a < b
+		})
+	} else {
+		panelSortRows(rows, sortKey, order)
 	}
 
 	limit, offset := panelOptionalPage(r)
@@ -710,6 +852,23 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 	admins, _ := h.state.AllUserAdminFields()
 	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search_name")))
 
+	// 每个用户实际有多少节点、其中多少在线，用于「用户」列表的默认排序。
+	nodeTotal := map[uint64]int{}
+	nodeOnline := map[uint64]int{}
+
+	if resp, nerr := newHeadscaleV1APIServer(h).ListNodes(r.Context(), &v1.ListNodesRequest{}); nerr == nil {
+		for _, n := range resp.GetNodes() {
+			if n.GetUser() == nil {
+				continue
+			}
+			uid := n.GetUser().GetId()
+			nodeTotal[uid]++
+			if n.GetOnline() {
+				nodeOnline[uid]++
+			}
+		}
+	}
+
 	rows := make([]map[string]any, 0, len(users))
 
 	for i := range users {
@@ -731,27 +890,50 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 			"expire":     trimZone(a.Expire),
 			"expire_iso": panelISOFromWall(a.Expire),
 			"node":       a.Node,
+			"online":     nodeOnline[uint64(u.ID)],
+			"nodes":      nodeTotal[uint64(u.ID)],
 			"route":      panelFlag(a.Route),
 			"enable":     panelFlag(a.Enable),
 		})
 	}
 
-	// 按 id 升序，分页交给 layui
-	sort.SliceStable(rows, func(i, j int) bool {
-		return rows[i]["id"].(uint) < rows[j]["id"].(uint)
-	})
+	sortKey, order := panelSortParams(r)
+	if order == "" {
+		// 默认：在线节点最多的用户在前，其次节点总数，最后按 id。
+		sort.SliceStable(rows, func(i, j int) bool {
+			ai, _ := rows[i]["online"].(int)
+			aj, _ := rows[j]["online"].(int)
+			if ai != aj {
+				return ai > aj
+			}
+
+			ni, _ := rows[i]["nodes"].(int)
+			nj, _ := rows[j]["nodes"].(int)
+			if ni != nj {
+				return ni > nj
+			}
+
+			return rows[i]["id"].(uint) < rows[j]["id"].(uint)
+		})
+	} else if sortKey == "expire" {
+		// 未设置到期时间的用户排在最后，而不是空串跑到最前面。
+		for _, row := range rows {
+			if strings.TrimSpace(fmt.Sprint(row["expire"])) == "" {
+				row["expire_rank"] = "9999-12-31 23:59:59"
+			} else {
+				row["expire_rank"] = row["expire"]
+			}
+		}
+
+		panelSortRows(rows, "expire_rank", order)
+	} else {
+		panelSortRows(rows, sortKey, order)
+	}
 
 	_, limit, offset := panelPage(r)
 	total := len(rows)
-	if offset > total {
-		offset = total
-	}
-	end := offset + limit
-	if end > total {
-		end = total
-	}
 
-	panelTable(w, rows[offset:end], total)
+	panelTable(w, panelPageSlice(rows, limit, offset), total)
 }
 
 // PanelUserReExpire POST /api/user/re_expire
@@ -1064,6 +1246,11 @@ func (h *Headscale) PanelRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 路由的默认顺序沿用节点和通告顺序；只有用户点列头时才重排。
+	if sortKey, order := panelSortParams(r); order != "" {
+		panelSortRows(rows, sortKey, order)
+	}
+
 	limit, offset := panelOptionalPage(r)
 	total := len(rows)
 
@@ -1253,6 +1440,11 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		expUnix := int64(0)
+		if k.GetExpiration() != nil {
+			expUnix = k.GetExpiration().AsTime().Unix()
+		}
+
 		rows = append(rows, map[string]any{
 			"id":          k.GetId(),
 			"key":         k.GetKey(),
@@ -1263,13 +1455,69 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 			"used":        k.GetUsed(),
 			"expiration":  panelTS(k.GetExpiration()),
 			"create_time": panelTS(k.GetCreatedAt()),
+			"_expUnix":    expUnix,
 		})
 	}
 
-	// 最新的密钥排在最前面（id 降序；headscale 的 id 自增）
-	sort.SliceStable(rows, func(i, j int) bool {
-		return rows[i]["id"].(uint64) > rows[j]["id"].(uint64)
-	})
+	// 到期时间分组：0=未过期，1=永不过期，2=已过期。
+	// 默认把有效的排前面；有效组内越快到期越靠前，已过期组内最近过期的靠前。
+	nowUnix := time.Now().Unix()
+	keyRank := func(row map[string]any) int {
+		exp, _ := row["_expUnix"].(int64)
+		switch {
+		case exp == 0:
+			return 1
+		case exp > nowUnix:
+			return 0
+		default:
+			return 2
+		}
+	}
+	keyExp := func(row map[string]any) int64 {
+		exp, _ := row["_expUnix"].(int64)
+
+		return exp
+	}
+
+	sortKey, order := panelSortParams(r)
+	switch {
+	case sortKey == "expiration" && order != "":
+		desc := order == "desc"
+
+		sort.SliceStable(rows, func(i, j int) bool {
+			ri, rj := keyRank(rows[i]), keyRank(rows[j])
+			if ri != rj {
+				return ri < rj
+			}
+			ei, ej := keyExp(rows[i]), keyExp(rows[j])
+			if desc {
+				return ei > ej
+			}
+
+			return ei < ej
+		})
+	case order != "":
+		panelSortRows(rows, sortKey, order)
+	default:
+		sort.SliceStable(rows, func(i, j int) bool {
+			ri, rj := keyRank(rows[i]), keyRank(rows[j])
+			if ri != rj {
+				return ri < rj
+			}
+			switch ri {
+			case 1:
+				return rows[i]["id"].(uint64) > rows[j]["id"].(uint64)
+			case 2:
+				return keyExp(rows[i]) > keyExp(rows[j])
+			default:
+				return keyExp(rows[i]) < keyExp(rows[j])
+			}
+		})
+	}
+
+	for _, row := range rows {
+		delete(row, "_expUnix")
+	}
 
 	limit, offset := panelOptionalPage(r)
 	total := len(rows)

@@ -14,23 +14,31 @@
     </div>
 
     <div class="page-card list-body">
-    <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 920px; max-width: 100%">
-      <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column v-if="isManager()" prop="name" :label="t('用户名', 'User')" width="120" show-overflow-tooltip />
+    <el-table
+      :data="rows"
+      v-loading="loading"
+      size="small"
+      table-layout="fixed"
+      style="width: 920px; max-width: 100%"
+      :default-sort="{ prop: 'expiration', order: 'ascending' }"
+      @sort-change="onSort"
+    >
+      <el-table-column prop="id" label="ID" width="80" sortable="custom" />
+      <el-table-column v-if="isManager()" prop="name" :label="t('用户名', 'User')" width="120" show-overflow-tooltip sortable="custom" />
       <el-table-column prop="key" :label="t('密钥', 'Key')" width="300" show-overflow-tooltip />
-      <el-table-column :label="t('到期时间', 'Expires')" width="140">
+      <el-table-column prop="expiration" :label="t('到期时间', 'Expires')" width="140" sortable="custom">
         <template #default="{ row }">
           <span :style="{ color: keyExpired(row.expiration) ? 'var(--danger)' : 'var(--text-2)' }">
             {{ expireText(row.expiration) }}
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('可复用', 'Reusable')" width="90">
+      <el-table-column prop="reusable" :label="t('可复用', 'Reusable')" width="90" sortable="custom">
         <template #default="{ row }">
           <el-tag :type="row.reusable ? 'success' : 'info'" size="small">{{ row.reusable ? t('是', 'Yes') : t('否', 'No') }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('临时节点', 'Ephemeral')" width="100">
+      <el-table-column prop="ephemeral" :label="t('临时节点', 'Ephemeral')" width="100" sortable="custom">
         <template #default="{ row }">
           <el-tag :type="row.ephemeral ? 'warning' : 'info'" size="small">{{ row.ephemeral ? t('临时', 'Ephemeral') : t('持久', 'Persistent') }}</el-tag>
         </template>
@@ -42,16 +50,7 @@
       </el-table-column>
     </el-table>
 
-    <el-pagination
-      style="margin-top: 14px; justify-content: flex-end"
-      layout="total, sizes, prev, pager, next"
-      :total="total"
-      v-model:current-page="page"
-      v-model:page-size="limit"
-      :page-sizes="[10, 20, 30, 50]"
-      @current-change="load()"
-      @size-change="load(1)"
-    />
+    <TablePager v-model:page="page" v-model:limit="limit" :total="total" @change="load()" />
     </div>
 
     <el-dialog v-model="addDlg" :title="t('新建预授权密钥', 'New pre-auth key')" width="420px">
@@ -87,6 +86,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
+import TablePager from '../components/TablePager.vue'
 import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
 import { isManager } from '../store'
@@ -99,6 +99,15 @@ const page = ref(1)
 const limit = ref(10)
 const search = ref('')
 const loading = ref(false)
+// 默认排序由后端决定（未过期 → 永不过期 → 已过期）；点列头才带 sort/order
+const sortKey = ref('')
+const sortOrder = ref('')
+
+function onSort({ prop, order }) {
+  sortKey.value = prop || ''
+  sortOrder.value = order || ''
+  load(1)
+}
 
 // 普通用户/用户视图只看到自己的密钥，按用户名搜索没有意义
 const canSearch = computed(() => isManager())
@@ -137,7 +146,13 @@ async function load(p) {
   if (p) page.value = p
   loading.value = true
   try {
-    const res = await api.keys({ page: page.value, limit: limit.value, search_name: search.value })
+    const res = await api.keys({
+      page: page.value,
+      limit: limit.value,
+      search_name: search.value,
+      sort: sortKey.value,
+      order: sortOrder.value,
+    })
     if (ok(res)) { total.value = res.count || 0; rows.value = res.data || [] }
     else ElMessage.error(apiMsg(res.msg, '加载失败', 'Failed to load'))
   } finally { loading.value = false }

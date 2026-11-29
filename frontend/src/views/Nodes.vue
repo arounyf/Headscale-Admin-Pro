@@ -20,9 +20,17 @@
     </div>
 
     <div class="page-card list-body">
-    <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 1110px; max-width: 100%">
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column v-if="isManager()" :label="t('用户名/标签', 'User / Tags')" width="150" show-overflow-tooltip>
+    <el-table
+      :data="rows"
+      v-loading="loading"
+      size="small"
+      table-layout="fixed"
+      style="width: 1110px; max-width: 100%"
+      :default-sort="{ prop: 'online', order: 'descending' }"
+      @sort-change="onSort"
+    >
+      <el-table-column prop="id" label="ID" width="70" sortable="custom" />
+      <el-table-column v-if="isManager()" prop="userName" :label="t('用户名/标签', 'User / Tags')" width="150" show-overflow-tooltip sortable="custom">
         <template #default="{ row }">
           <template v-if="row.isTagged">
             <el-tag v-for="tag in row.tags" :key="tag" size="small" style="margin-right: 4px">{{ tag }}</el-tag>
@@ -30,13 +38,13 @@
           <span v-else>{{ row.userName }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="name" :label="t('节点名', 'Node name')" width="160" show-overflow-tooltip />
-      <el-table-column :label="t('IP地址', 'IP address')" width="220">
+      <el-table-column prop="name" :label="t('节点名', 'Node name')" width="160" show-overflow-tooltip sortable="custom" />
+      <el-table-column prop="ip" :label="t('IP地址', 'IP address')" width="220" sortable="custom">
         <template #default="{ row }">
           <span v-for="ip in (row.ip || '').split(', ').filter((i) => i && !i.includes(':'))" :key="ip" class="ip-chip">{{ ip }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('状态', 'Status')" width="180">
+      <el-table-column prop="online" :label="t('状态', 'Status')" width="180" sortable="custom">
         <template #default="{ row }">
           <el-tag :type="row.online ? 'success' : 'info'" size="small">{{ row.online ? t('在线', 'Online') : t('离线', 'Offline') }}</el-tag>
           <el-tag v-if="row.isExitNode" size="small" style="margin-left: 4px">Exit</el-tag>
@@ -46,7 +54,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('最后在线', 'Last seen')" width="130">
+      <el-table-column prop="lastTime" :label="t('最后在线', 'Last seen')" width="130" sortable="custom">
         <template #default="{ row }">
           <span :style="{ color: row.online ? '#10b981' : 'var(--text-3)' }">{{ relativeTime(row.lastTime) }}</span>
         </template>
@@ -60,16 +68,7 @@
       </el-table-column>
     </el-table>
 
-    <el-pagination
-      style="margin-top: 14px; justify-content: flex-end"
-      layout="total, sizes, prev, pager, next"
-      :total="total"
-      v-model:current-page="page"
-      v-model:page-size="limit"
-      :page-sizes="[10, 20, 30, 50]"
-      @current-change="load()"
-      @size-change="load(1)"
-    />
+    <TablePager v-model:page="page" v-model:limit="limit" :total="total" @change="load()" />
     </div>
 
     <el-dialog v-model="editDlg" :title="t('编辑节点', 'Edit node')" width="500px">
@@ -112,6 +111,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import NodeDetailContent from '../components/NodeDetailContent.vue'
+import TablePager from '../components/TablePager.vue'
 import { Search, Refresh, Plus } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
@@ -127,6 +127,15 @@ const page = ref(1)
 const limit = ref(10)
 const search = ref('')
 const loading = ref(false)
+// 排序：空字符串表示交给后端默认规则（在线优先、最后在线、IP）
+const sortKey = ref('')
+const sortOrder = ref('')
+
+function onSort({ prop, order }) {
+  sortKey.value = prop || ''
+  sortOrder.value = order || ''
+  load(1)
+}
 
 // 普通用户/用户视图只看到自己的节点，按用户名搜索没有意义
 const canSearch = computed(() => isManager())
@@ -161,7 +170,13 @@ async function load(p) {
   if (p) page.value = p
   loading.value = true
   try {
-    const res = await api.nodes({ page: page.value, limit: limit.value, search_name: search.value })
+    const res = await api.nodes({
+      page: page.value,
+      limit: limit.value,
+      search_name: search.value,
+      sort: sortKey.value,
+      order: sortOrder.value,
+    })
     if (ok(res)) {
       total.value = res.count || 0
       rows.value = res.data || []

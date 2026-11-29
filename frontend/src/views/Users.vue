@@ -11,34 +11,48 @@
     </div>
 
     <div class="page-card list-body">
-      <el-table :data="rows" v-loading="loading" size="small" table-layout="fixed" style="width: 1050px; max-width: 100%">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="userName" :label="t('用户名', 'User')" width="170" show-overflow-tooltip />
-        <el-table-column :label="t('角色', 'Role')" width="120">
+      <el-table
+        :data="rows"
+        v-loading="loading"
+        size="small"
+        table-layout="fixed"
+        style="width: 1200px; max-width: 100%"
+        :default-sort="{ prop: 'online', order: 'descending' }"
+        @sort-change="onSort"
+      >
+        <el-table-column prop="id" label="ID" width="70" sortable="custom" />
+        <el-table-column prop="userName" :label="t('用户名', 'User')" width="170" show-overflow-tooltip sortable="custom" />
+        <el-table-column prop="role" :label="t('角色', 'Role')" width="120" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="row.role === 'manager' ? 'success' : 'info'" size="small">
               {{ row.role === 'manager' ? t('超级管理员', 'Admin') : t('普通用户', 'User') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('到期时间', 'Expires')" width="200">
+        <el-table-column prop="expire" :label="t('到期时间', 'Expires')" width="200" sortable="custom">
           <template #default="{ row }">
             <span v-if="!row.expire" style="color: var(--text-3)">{{ t('未设置', 'Not set') }}</span>
             <span v-else-if="isExpired(row.expire_iso)" style="color: var(--danger)">{{ t('已到期', 'Expired') }}</span>
             <span v-else>{{ row.expire }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('节点限制', 'Limit')" width="100">
+        <el-table-column prop="node" :label="t('节点限制', 'Limit')" width="100" sortable="custom">
           <template #default="{ row }">{{ row.node }}</template>
         </el-table-column>
-        <el-table-column :label="t('路由权限', 'Route')" width="100">
+        <el-table-column prop="online" :label="t('节点（在线/总）', 'Nodes (online/total)')" width="150" sortable="custom">
+          <template #default="{ row }">
+            <span :style="{ color: row.online ? 'var(--success)' : 'var(--text-3)' }">{{ row.online }}</span>
+            <span style="color: var(--text-3)"> / {{ row.nodes }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="route" :label="t('路由权限', 'Route')" width="100" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="row.routeOn ? 'success' : 'info'" size="small" effect="plain">
               {{ row.routeOn ? t('允许', 'Allowed') : t('禁止', 'Blocked') }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('状态', 'Status')" width="100">
+        <el-table-column prop="enable" :label="t('状态', 'Status')" width="100" sortable="custom">
           <template #default="{ row }">
             <el-tag :type="row.enableOn ? 'success' : 'danger'" size="small" effect="plain">
               {{ row.enableOn ? t('启用', 'Enabled') : t('停用', 'Disabled') }}
@@ -54,16 +68,7 @@
         </el-table-column>
       </el-table>
 
-      <el-pagination
-        style="margin-top: 14px; justify-content: flex-end"
-        layout="total, sizes, prev, pager, next"
-        :total="total"
-        v-model:current-page="page"
-        v-model:page-size="limit"
-        :page-sizes="[10, 20, 30, 50]"
-        @current-change="load()"
-        @size-change="load(1)"
-      />
+      <TablePager v-model:page="page" v-model:limit="limit" :total="total" @change="load()" />
     </div>
 
     <el-dialog v-model="editDlg" :title="t('编辑用户', 'Edit user')" width="460px">
@@ -131,6 +136,7 @@ import { onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh } from '@element-plus/icons-vue'
+import TablePager from '../components/TablePager.vue'
 import api, { ok } from '../api'
 import { t, apiMsg, isEn, okCancel } from '../i18n'
 import { theme } from '../theme'
@@ -143,6 +149,15 @@ const page = ref(1)
 const limit = ref(10)
 const search = ref('')
 const loading = ref(false)
+// 排序：空字符串表示不指定，由后端用默认规则（在线节点多的在前）
+const sortKey = ref('')
+const sortOrder = ref('')
+
+function onSort({ prop, order }) {
+  sortKey.value = prop || ''
+  sortOrder.value = order || ''
+  load(1)
+}
 
 const editDlg = ref(false)
 const editRow = ref(null)
@@ -182,7 +197,13 @@ async function load(p) {
   if (p) page.value = p
   loading.value = true
   try {
-    const res = await api.users({ page: page.value, limit: limit.value, search_name: search.value })
+    const res = await api.users({
+      page: page.value,
+      limit: limit.value,
+      search_name: search.value,
+      sort: sortKey.value,
+      order: sortOrder.value,
+    })
     if (ok(res)) {
       total.value = res.count || 0
       rows.value = (res.data || []).map((r) => ({
