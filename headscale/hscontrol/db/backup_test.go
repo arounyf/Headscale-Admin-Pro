@@ -40,6 +40,20 @@ func TestPanelBuildChanged(t *testing.T) {
 	}
 }
 
+func TestPanelBuildMarkerExists(t *testing.T) {
+	dir := t.TempDir()
+	if panelBuildMarkerExists(dir) {
+		t.Fatal("no marker yet, should report false")
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, panelBuildMarkerName), []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("writing marker: %v", err)
+	}
+	if !panelBuildMarkerExists(dir) {
+		t.Fatal("marker exists, should report true")
+	}
+}
+
 func TestBackupRootFallsBackToDataDir(t *testing.T) {
 	// 临时目录的上级 backup 不是挂载点，应该退回 data/backup，
 	// 而不是把备份写到一个容器重建就消失的位置。

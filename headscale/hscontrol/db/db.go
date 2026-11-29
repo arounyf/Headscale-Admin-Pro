@@ -221,6 +221,15 @@ func ensureUsersCustomColumns(tx *gorm.DB) error {
 //
 //nolint:gocyclo // complex database initialization with many migrations
 func NewHeadscaleDatabase(cfg *types.Config) (*HSDatabase, error) {
+	// 旧版（v5.7 及更早）没有 panel-build.json。数据库文件在打开前就已经存在，
+	// 说明这是升级而不是全新安装；配合缺失的构建标记，迁移前要补做一次备份。
+	existingDB := false
+	if cfg.Database.Type == types.DatabaseSqlite {
+		if info, serr := os.Stat(cfg.Database.Sqlite.Path); serr == nil && info.Mode().IsRegular() && info.Size() > 0 { //nolint:noinlineerr
+			existingDB = true
+		}
+	}
+
 	dbConn, err := openDB(cfg.Database)
 	if err != nil {
 		return nil, err
@@ -1177,6 +1186,10 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 		dataDir := filepath.Dir(cfg.Database.Sqlite.Path)
 
 		upgrade := panelBuildChanged(dataDir)
+		// 没有构建标记但数据库已经存在：从旧版本直接升上来的第一次启动。
+		if existingDB && !panelBuildMarkerExists(dataDir) {
+			upgrade = true
+		}
 		if stored, verr := getDatabaseVersion(dbConn); verr == nil && stored != "" &&
 			stored != types.GetVersionInfo().Version && !isDev(types.GetVersionInfo().Version) {
 			upgrade = true
@@ -1402,6 +1415,17 @@ func currentPanelBuild() panelBuild {
 	}
 }
 
+// panelBuildMarkerExists 报告上次启动是否留下了构建标记。旧版本升级上来时
+// 文件不存在，需要靠它把「升级」和「全新安装」区分开。
+func panelBuildMarkerExists(dataDir string) bool {
+	_, err := os.Stat(filepath.Join(dataDir, panelBuildMarkerName))
+	if err != nil {
+		return false
+	}
+
+	return true
+}
+
 // panelBuildChanged 返回 true 表示数据目录里的构建信息和当前二进制不一致，
 // 说明换过镜像。标记文件不存在或读不出来时按「没换过」处理，避免每次启动
 // 都备份；解析失败按「换过」处理，宁可多备一次。
@@ -1481,6 +1505,16 @@ func backupBeforeMigration(db *gorm.DB, path string) error {
 		return fmt.Errorf("creating backup dir: %w", err)
 	}
 
+	// 中途失败就删掉整个快照：留着 data 没有 config 的半成品，
+	// 回滚时容易误以为备份是完整的。
+	complete := false
+
+	defer func() {
+		if !complete {
+			os.RemoveAll(root)
+		}
+	}()
+
 	destDB := filepath.Join(destData, "db.sqlite")
 
 	// VACUUM INTO 不接受占位符参数，路径里的单引号要自己转义
@@ -1510,6 +1544,8 @@ func backupBeforeMigration(db *gorm.DB, path string) error {
 		}
 	}
 
+	complete = true
+
 	log.Info().Str("path", root).Msg("backed up before migration")
 
 	return nil
@@ -1517,6 +1553,11 @@ func backupBeforeMigration(db *gorm.DB, path string) error {
 
 // copyTree 把 src 下的内容复制到 dst；keep 只对顶层项生效，返回 false 时整项跳过。
 func copyTree(src, dst string, keep func(rel string) bool) error {
+	// Walk 不会为根目录创建目标目录，dst 必须在这里先建好。
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+
 	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
