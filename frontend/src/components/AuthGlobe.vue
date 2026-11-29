@@ -8,35 +8,30 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { theme } from '../theme'
 
-// 登录页主视觉：点云半球地球（大陆/经纬网/大圆航线）+ 轨道卫星。
-// 纯 canvas 2D 投影，不依赖 3D 库。
+// 登录页背景：一颗超出屏幕的巨型网络地球（节点 + 连线），只露出左下角的弧面，
+// 外加一颗沿轨道运行的卫星。纯 canvas 2D，不依赖 3D 库。
 const canvasEl = ref(null)
 
-const D2R = Math.PI / 180
-const TILT = 0.30
+const NODES = 620
+const TILT = 0.12
 const SIN_T = Math.sin(TILT)
 const COS_T = Math.cos(TILT)
-
-// 极简大陆轮廓（经度, 纬度），够点云认出形状即可
-const LAND = [
-  [[-17, 15], [0, 35], [30, 32], [40, 10], [35, -10], [20, -35], [10, -35], [0, -5], [-15, 5]],
-  [[-10, 35], [0, 70], [60, 70], [140, 50], [140, 20], [100, 5], [70, 20], [50, 25], [30, 35], [10, 40]],
-  [[-160, 70], [-60, 70], [-60, 15], [-100, 10], [-125, 30], [-140, 60]],
-  [[-80, 10], [-35, 5], [-40, -20], [-55, -55], [-75, -50], [-80, -10]],
-  [[115, -35], [150, -35], [150, -15], [115, -15]],
-]
+const GOLDEN = 2.399963229728653
 
 let ctx = null
 let raf = 0
 let running = true
 let reduced = false
-let size = 0
+let W = 0
+let H = 0
+let R = 0
 let cx = 0
 let cy = 0
-let R = 0
 let rot = 0
 let tick = 0
-let points = []
+let nodes = []
+let edges = []
+let projected = []
 let color = '93, 135, 255'
 let accent = '139, 107, 255'
 let trail = []
@@ -49,31 +44,49 @@ function readColors() {
   if (c2) accent = c2
 }
 
-function inPoly(lon, lat, poly) {
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0]
-    const yi = poly[i][1]
-    const xj = poly[j][0]
-    const yj = poly[j][1]
-    const hit = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
-    if (hit) inside = !inside
-  }
-  return inside
-}
+function buildNodes() {
+  nodes = []
+  edges = []
 
-function isLand(lon, lat) {
-  const l = lon > 180 ? lon - 360 : lon
-  return LAND.some((poly) => inPoly(l, lat, poly))
-}
+  const D2R = Math.PI / 180
+  const rows = []
 
-function buildSurface() {
-  points = []
-  for (let lat = 0; lat <= 88; lat += 4) {
-    const cols = Math.max(24, Math.round(90 * Math.cos(lat * D2R)))
+  // 按经纬网格铺节点并加抖动，行内 + 下一行两点连线，形成不规则三角网络
+  for (let lat = -90; lat <= 90; lat += 4) {
+    const cols = Math.max(8, Math.round(90 * Math.cos(lat * D2R)))
+    const lon0 = Math.random() * 360
+    const row = []
+
     for (let i = 0; i < cols; i++) {
-      const lon = (i / cols) * 360
-      points.push({ lon: lon * D2R, lat: lat * D2R, land: isLand(lon, lat) })
+      const lon = (lon0 + (i / cols) * 360 + (Math.random() - 0.5) * 6) * D2R
+      const lt = (lat + (Math.random() - 0.5) * 3) * D2R
+      const clat = Math.cos(lt)
+      row.push(nodes.length)
+      nodes.push({
+        x: clat * Math.sin(lon),
+        y: Math.sin(lt),
+        z: clat * Math.cos(lon),
+        hub: Math.random() < 0.05,
+      })
+    }
+
+    rows.push(row)
+  }
+
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r]
+
+    for (let i = 0; i < row.length; i++) {
+      edges.push([row[i], row[(i + 1) % row.length]])
+    }
+
+    const next = rows[r + 1]
+    if (!next) continue
+
+    for (let i = 0; i < row.length; i++) {
+      const j = Math.floor((i / row.length) * next.length) % next.length
+      edges.push([row[i], next[j]])
+      edges.push([row[i], next[(j + 1) % next.length]])
     }
   }
 }
@@ -83,268 +96,144 @@ function resize() {
   if (!c || !ctx) return
 
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  size = c.clientWidth
-  c.width = Math.floor(size * dpr)
-  c.height = Math.floor(size * dpr)
+  W = c.clientWidth
+  H = c.clientHeight
+  c.width = Math.floor(W * dpr)
+  c.height = Math.floor(H * dpr)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-  cx = size / 2
-  cy = size / 2 + size * 0.02
-  R = size * 0.39
+  // 球心落在左下角外侧，半径远大于页面，只露出右上弧面
+  R = Math.max(W, H) * 0.86
+  cx = W * 0.02
+  cy = H * 1.2
 }
 
-function project(lon, lat, sinR, cosR) {
-  const clat = Math.cos(lat)
-  const x0 = clat * Math.sin(lon + rot)
-  const z0 = clat * Math.cos(lon + rot)
-  const y0 = Math.sin(lat)
-  const y2 = y0 * COS_T - z0 * SIN_T
-  const z2 = y0 * SIN_T + z0 * COS_T
+function project(p) {
+  const sinR = Math.sin(rot)
+  const cosR = Math.cos(rot)
+  const x0 = p.x * cosR + p.z * sinR
+  const z0 = -p.x * sinR + p.z * cosR
+  const y2 = p.y * COS_T - z0 * SIN_T
+  const z2 = p.y * SIN_T + z0 * COS_T
 
   return { x: cx + x0 * R, y: cy - y2 * R, z: z2 }
 }
 
-function projectVec(v) {
-  const sinR = Math.sin(rot)
-  const cosR = Math.cos(rot)
-  const x0 = v.x * cosR + v.z * sinR
-  const z0 = -v.x * sinR + v.z * cosR
-  return {
-    x: cx + x0 * R,
-    y: cy - (v.y * COS_T - z0 * SIN_T) * R,
-    z: v.y * SIN_T + z0 * COS_T,
-  }
+function onScreen(p) {
+  return p.x > -30 && p.x < W + 30 && p.y > -30 && p.y < H + 30
 }
 
-function vecFromLonLat(lon, lat) {
-  return {
-    x: Math.cos(lat) * Math.sin(lon),
-    y: Math.sin(lat),
-    z: Math.cos(lat) * Math.cos(lon),
-  }
-}
-
-function drawHalo() {
-  const halo = ctx.createRadialGradient(cx, cy, R * 0.3, cx, cy, R * 1.55)
-  halo.addColorStop(0, `rgba(${color}, 0.18)`)
-  halo.addColorStop(0.5, `rgba(${color}, 0.07)`)
-  halo.addColorStop(1, `rgba(${color}, 0)`)
-  ctx.fillStyle = halo
-  ctx.beginPath()
-  ctx.arc(cx, cy, R * 1.55, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function drawDisc() {
-  const ry = R * Math.sin(TILT)
-
-  const disc = ctx.createLinearGradient(cx - R, cy, cx + R, cy)
-  disc.addColorStop(0, `rgba(${color}, 0.20)`)
-  disc.addColorStop(0.5, `rgba(${color}, 0.04)`)
-  disc.addColorStop(1, `rgba(${color}, 0.20)`)
-  ctx.fillStyle = disc
-  ctx.beginPath()
-  ctx.ellipse(cx, cy, R, ry, 0, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.strokeStyle = `rgba(${color}, 0.5)`
-  ctx.lineWidth = 1.4
-  ctx.stroke()
-
-  // 切面里的同心刻度
-  for (const k of [0.82, 0.58]) {
-    ctx.strokeStyle = `rgba(${color}, 0.12)`
-    ctx.lineWidth = 0.9
-    ctx.beginPath()
-    ctx.ellipse(cx, cy, R * k, ry * k, 0, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-}
-
-// 切面盘上的雷达波纹，向外扩散
-function drawRipples() {
-  const ry = R * Math.sin(TILT)
-  for (let k = 0; k < 3; k++) {
-    const t = (tick * 0.006 + k / 3) % 1
-    const rr = R * (0.12 + t * 0.86)
-    ctx.strokeStyle = `rgba(${color}, ${0.26 * (1 - t)})`
-    ctx.lineWidth = 1.2
-    ctx.beginPath()
-    ctx.ellipse(cx, cy, rr, ry * (rr / R), 0, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-}
-
-function drawGrid(sinR, cosR) {
-  ctx.lineWidth = 0.9
-  ctx.strokeStyle = `rgba(${color}, 0.16)`
-
-  // 纬线
-  for (const lat of [0, 30, 60]) {
-    ctx.beginPath()
-    let started = false
-    for (let lon = 0; lon <= 360; lon += 4) {
-      const q = project(lon * D2R, lat * D2R, sinR, cosR)
-      if (q.z > 0.02) {
-        if (!started) {
-          ctx.moveTo(q.x, q.y)
-          started = true
-        } else ctx.lineTo(q.x, q.y)
-      } else started = false
-    }
-    ctx.stroke()
-  }
-
-  // 经线
-  for (let lon = 0; lon < 360; lon += 30) {
-    ctx.beginPath()
-    let started = false
-    for (let lat = 2; lat <= 88; lat += 4) {
-      const q = project(lon * D2R, lat * D2R, sinR, cosR)
-      if (q.z > 0.02) {
-        if (!started) {
-          ctx.moveTo(q.x, q.y)
-          started = true
-        } else ctx.lineTo(q.x, q.y)
-      } else started = false
-    }
-    ctx.stroke()
-  }
-}
-
-function slerp(a, b, t, omega) {
-  const s = Math.sin(omega)
-  if (s < 1e-6) return a
-  const k1 = Math.sin((1 - t) * omega) / s
-  const k2 = Math.sin(t * omega) / s
-  return {
-    x: a.x * k1 + b.x * k2,
-    y: a.y * k1 + b.y * k2,
-    z: a.z * k1 + b.z * k2,
-  }
-}
-
-const ARCS = [
-  [[20, 15], [100, 35]],
-  [[20, 15], [-100, 45]],
-  [[100, 35], [-100, 45]],
-]
-
-function drawArcs(phase) {
-  ARCS.forEach(([a, b], idx) => {
-    const va = vecFromLonLat(a[0] * D2R, a[1] * D2R)
-    const vb = vecFromLonLat(b[0] * D2R, b[1] * D2R)
-    const dot = Math.max(-1, Math.min(1, va.x * vb.x + va.y * vb.y + va.z * vb.z))
-    const omega = Math.acos(dot)
-
-    ctx.strokeStyle = `rgba(${accent}, 0.45)`
-    ctx.lineWidth = 1.2
-    ctx.beginPath()
-    let started = false
-
-    for (let i = 0; i <= 60; i++) {
-      const q = projectVec(slerp(va, vb, i / 60, omega))
-      if (q.z > 0.02) {
-        if (!started) {
-          ctx.moveTo(q.x, q.y)
-          started = true
-        } else ctx.lineTo(q.x, q.y)
-      } else started = false
-    }
-    ctx.stroke()
-
-    // 沿弧线移动的数据光点
-    const t = (phase + idx * 0.33) % 1
-    const q = projectVec(slerp(va, vb, t, omega))
-    if (q.z > 0.05) {
-      const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, 9)
-      g.addColorStop(0, `rgba(${accent}, 0.9)`)
-      g.addColorStop(1, `rgba(${accent}, 0)`)
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.arc(q.x, q.y, 9, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  })
-}
-
-function drawSurface(sinR, cosR) {
-  const vis = []
-  for (const p of points) {
-    const q = project(p.lon, p.lat, sinR, cosR)
-    if (q.z <= 0) continue
-    vis.push({ x: q.x, y: q.y, z: q.z, land: p.land })
-  }
-  vis.sort((a, b) => a.z - b.z)
-
-  for (const p of vis) {
-    const depth = p.z
-    if (p.land) {
-      ctx.fillStyle = `rgba(${color}, ${0.48 + depth * 0.50})`
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, 1.3 + depth * 2.4, 0, Math.PI * 2)
-      ctx.fill()
-    } else {
-      ctx.fillStyle = `rgba(${color}, ${0.04 + depth * 0.18})`
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, 0.5 + depth * 1.0, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
-
-  // 左上方向的高光，让球体更像被照亮
-  const light = ctx.createRadialGradient(
-    cx - R * 0.38, cy - R * 0.42, R * 0.05,
-    cx - R * 0.3, cy - R * 0.3, R * 1.1,
+function drawBody() {
+  const body = ctx.createRadialGradient(
+    cx - R * 0.3, cy - R * 0.45, R * 0.1,
+    cx, cy, R,
   )
-  light.addColorStop(0, 'rgba(255, 255, 255, 0.20)')
-  light.addColorStop(1, 'rgba(255, 255, 255, 0)')
-  ctx.fillStyle = light
+  body.addColorStop(0, `rgba(${color}, 0.05)`)
+  body.addColorStop(0.7, `rgba(${color}, 0.025)`)
+  body.addColorStop(1, `rgba(${color}, 0.08)`)
+  ctx.fillStyle = body
   ctx.beginPath()
-  ctx.arc(cx, cy, R, Math.PI, Math.PI * 2)
+  ctx.arc(cx, cy, R, 0, Math.PI * 2)
   ctx.fill()
 
   // 边缘光
-  ctx.strokeStyle = `rgba(${color}, 0.5)`
-  ctx.lineWidth = 1.3
+  ctx.strokeStyle = `rgba(${color}, 0.22)`
+  ctx.lineWidth = 1.4
   ctx.beginPath()
-  ctx.ellipse(cx, cy, R, R * Math.cos(TILT), 0, Math.PI, Math.PI * 2)
+  ctx.arc(cx, cy, R, 0, Math.PI * 2)
   ctx.stroke()
 }
 
-function orbitPoint(a, rx, ry, rotAng) {
-  const x0 = Math.cos(a) * rx
-  const y0 = Math.sin(a) * ry
-  return {
-    x: cx + x0 * Math.cos(rotAng) - y0 * Math.sin(rotAng),
-    y: cy + x0 * Math.sin(rotAng) + y0 * Math.cos(rotAng),
+function drawNetwork() {
+  projected = nodes.map(project)
+
+  for (const [i, j] of edges) {
+    const a = projected[i]
+    const b = projected[j]
+    if (a.z <= 0.02 || b.z <= 0.02) continue
+    if (!onScreen(a) && !onScreen(b)) continue
+
+    // 纬线转到侧面时会被投影成一条长直线，跳过这些过长边
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    if (dx * dx + dy * dy > 160 * 160) continue
+
+    const depth = (a.z + b.z) / 2
+    ctx.strokeStyle = `rgba(${color}, ${0.08 + depth * 0.28})`
+    ctx.lineWidth = 0.8
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+  }
+
+  for (let i = 0; i < projected.length; i++) {
+    const p = projected[i]
+    if (p.z <= 0.02 || !onScreen(p)) continue
+
+    const d = p.z
+    const node = nodes[i]
+    const r = (node.hub ? 1.7 : 0.9) + d * (node.hub ? 2.2 : 1.4)
+
+    ctx.fillStyle = `rgba(${color}, ${0.32 + d * 0.62})`
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+    ctx.fill()
+
+    if (node.hub) {
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 5)
+      g.addColorStop(0, `rgba(${color}, 0.30)`)
+      g.addColorStop(1, `rgba(${color}, 0)`)
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, r * 5, 0, Math.PI * 2)
+      ctx.fill()
+    }
   }
 }
 
-function drawOrbit(rx, ry, rotAng, alpha) {
-  ctx.strokeStyle = `rgba(${color}, ${alpha})`
+// 球面上方的大圆轨道；z>0 时在正面，z<0 被地球挡住
+function orbitPos(a) {
+  const orbitR = R * 1.045
+  const inc = 0.34
+  const x = cx + Math.cos(a) * orbitR
+  const y = cy - Math.sin(a) * orbitR * Math.sin(inc)
+  const z = Math.sin(a) * Math.cos(inc)
+
+  return { x, y, z }
+}
+
+function drawOrbit() {
+  ctx.strokeStyle = `rgba(${color}, 0.16)`
   ctx.lineWidth = 1
-  ctx.setLineDash([5, 7])
-  ctx.beginPath()
+  ctx.setLineDash([5, 8])
 
-  for (let i = 0; i <= 96; i++) {
-    const p = orbitPoint((i / 96) * Math.PI * 2, rx, ry, rotAng)
-    if (i === 0) ctx.moveTo(p.x, p.y)
-    else ctx.lineTo(p.x, p.y)
+  for (let i = 0; i < 120; i++) {
+    const a1 = (i / 120) * Math.PI * 2
+    const a2 = ((i + 1) / 120) * Math.PI * 2
+    const p1 = orbitPos(a1)
+    const p2 = orbitPos(a2)
+    if (p1.z <= 0 || p2.z <= 0) continue
+
+    ctx.beginPath()
+    ctx.moveTo(p1.x, p1.y)
+    ctx.lineTo(p2.x, p2.y)
+    ctx.stroke()
   }
 
-  ctx.stroke()
   ctx.setLineDash([])
 }
 
 function drawSatellite(a) {
-  const rx = R * 1.18
-  const ry = R * 0.46
-  const rotAng = -0.55
-  const p = orbitPoint(a * 0.9, rx, ry, rotAng)
+  const p = orbitPos(a)
+
+  if (p.z <= 0) {
+    trail = []
+    return
+  }
 
   trail.push({ x: p.x, y: p.y })
-  if (trail.length > 20) trail.shift()
+  if (trail.length > 18) trail.shift()
 
   for (let i = 1; i < trail.length; i++) {
     const k = i / trail.length
@@ -366,9 +255,8 @@ function drawSatellite(a) {
 
   ctx.save()
   ctx.translate(p.x, p.y)
-  ctx.rotate(a * 0.9 + 0.6)
+  ctx.rotate(a + 0.6)
 
-  // 太阳能板
   ctx.fillStyle = `rgba(${accent}, 0.55)`
   ctx.fillRect(-20, -3, 12, 6)
   ctx.fillRect(8, -3, 12, 6)
@@ -381,14 +269,12 @@ function drawSatellite(a) {
     ctx.stroke()
   }
 
-  // 主体
   ctx.shadowColor = `rgba(${accent}, 0.95)`
   ctx.shadowBlur = 14
   ctx.fillStyle = `rgba(${accent}, 1)`
   ctx.fillRect(-4.5, -4.5, 9, 9)
   ctx.shadowBlur = 0
 
-  // 天线
   ctx.strokeStyle = `rgba(${accent}, 0.9)`
   ctx.lineWidth = 1
   ctx.beginPath()
@@ -396,7 +282,6 @@ function drawSatellite(a) {
   ctx.lineTo(0, -12)
   ctx.stroke()
 
-  // 闪烁信标
   const blink = 0.4 + 0.6 * Math.abs(Math.sin(tick * 0.08))
   ctx.fillStyle = `rgba(255, 255, 255, ${blink})`
   ctx.beginPath()
@@ -409,22 +294,14 @@ function drawSatellite(a) {
 function draw() {
   if (!ctx) return
 
-  ctx.clearRect(0, 0, size, size)
+  ctx.clearRect(0, 0, W, H)
   tick += 1
-  if (!reduced) rot += 0.0045
+  if (!reduced) rot += 0.0018
 
-  const sinR = Math.sin(rot)
-  const cosR = Math.cos(rot)
-
-  drawHalo()
-  drawDisc()
-  drawRipples()
-  drawSurface(sinR, cosR)
-  drawGrid(sinR, cosR)
-  drawArcs((tick * 0.004) % 1)
-  drawOrbit(R * 1.18, R * 0.46, -0.55, 0.22)
-  drawOrbit(R * 1.05, R * 0.34, 0.5, 0.10)
-  drawSatellite(rot * 2.2)
+  drawBody()
+  drawNetwork()
+  drawOrbit()
+  drawSatellite(0.9 + rot * 2.4)
 }
 
 function frame() {
@@ -452,7 +329,7 @@ onMounted(() => {
   ctx = c.getContext('2d')
   reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   readColors()
-  buildSurface()
+  buildNodes()
   resize()
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', onVisibility)
@@ -476,9 +353,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .auth-globe {
-  width: 100%;
-  height: 100%;
-  position: relative;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 .auth-globe canvas {
   width: 100%;

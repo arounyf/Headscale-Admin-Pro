@@ -321,8 +321,9 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 40px;
+  padding-top: clamp(90px, 15vh, 180px);
   position: relative;
   z-index: 1;
   overflow: hidden;
@@ -376,10 +377,11 @@ body {
 }
 
 .login-slogan {
+  position: relative;
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  z-index: 1;
+  z-index: 2;
   background: linear-gradient(90deg, var(--primary), var(--accent-2), var(--primary));
   background-size: 220% 100%;
   -webkit-background-clip: text;
@@ -392,10 +394,11 @@ body {
 }
 
 .login-slogan-sub {
+  position: relative;
   margin-top: 8px;
   color: var(--text-3);
   font-size: 13px;
-  z-index: 1;
+  z-index: 2;
 }
 
 .login-right {

@@ -3,7 +3,7 @@
     <AuthBackdrop />
     <EntryControls />
     <div class="login-left">
-      <div class="login-art"><AuthGlobe /></div>
+      <AuthGlobe />
       <div class="login-slogan">{{ t('异地组网，无处不在', 'Mesh networking, everywhere') }}</div>
       <div class="login-slogan-sub">{{ t('Headscale 控制台 · 节点、路由、ACL 一站式管理', 'Headscale console · nodes, routes and ACL in one place') }}</div>
     </div>
