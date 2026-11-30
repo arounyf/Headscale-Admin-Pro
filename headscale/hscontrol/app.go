@@ -779,6 +779,7 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Post("/api/node/delete", h.PanelNodeDelete)
 	r.Post("/api/node/node_info", h.PanelNodeInfo)
 	r.Post("/api/node/set_tags", h.PanelNodeSetTags)
+	r.Post("/api/node/expire", h.PanelNodeExpire)
 	r.Get("/api/node/tag_options", h.PanelTagOptions)
 	r.Post("/api/node/register", h.PanelNodeRegister)
 	r.Get("/api/route/getAllRoutes", h.PanelRoutes)

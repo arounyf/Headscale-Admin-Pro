@@ -61,6 +61,7 @@ export default {
   deleteNode: (data) => http.post('/api/node/delete', new URLSearchParams(data)),
   nodeInfo: (data) => http.post('/api/node/node_info', new URLSearchParams(data)),
   setTags: (data) => http.post('/api/node/set_tags', new URLSearchParams(data)),
+  expireNode: (data) => http.post('/api/node/expire', new URLSearchParams(data)),
   tagOptions: () => http.get('/api/node/tag_options'),
   registerNode: (data) => http.post('/api/node/register', new URLSearchParams(data)),
 

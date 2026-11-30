@@ -24,6 +24,7 @@ const panelVersion = readPanelVersion()
 // 子组件没有独立目录，从父组件的 index 导出
 const ELEMENT_PARENT = {
   'breadcrumb-item': 'breadcrumb',
+  'checkbox-group': 'checkbox',
   'descriptions-item': 'descriptions',
   'dropdown-item': 'dropdown',
   'dropdown-menu': 'dropdown',

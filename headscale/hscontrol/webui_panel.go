@@ -27,6 +27,7 @@ import (
 
 	v1 "github.com/juanfont/headscale/gen/go/headscale/v1"
 	"github.com/juanfont/headscale/hscontrol/types"
+	"tailscale.com/types/opt"
 )
 
 // 面板（原 Flask Admin-Pro）页面的兼容 API。
@@ -308,6 +309,20 @@ func panelTS(ts *timestamppb.Timestamp) string {
 	return ts.AsTime().Local().Format("2006-01-02 15:04:05")
 }
 
+// panelOptBool 把 Tailscale 的三态布尔转成 "true" / "false" / ""，
+// 空字符串表示客户端没有上报。
+func panelOptBool(v opt.Bool) string {
+	if b, ok := v.Get(); ok {
+		if b {
+			return "true"
+		}
+
+		return "false"
+	}
+
+	return ""
+}
+
 // panelFlag 把库里的 "1"/"0"/"true"/"on" 统一成页面模板认识的 "1"/"0"。
 func panelFlag(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
@@ -389,6 +404,10 @@ func (h *Headscale) PanelNodes(w http.ResponseWriter, r *http.Request) {
 	}
 
 	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search_name")))
+	filterUser := strings.TrimSpace(r.URL.Query().Get("filter_user"))
+	filterTag := strings.TrimSpace(r.URL.Query().Get("filter_tag"))
+	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_status")))
+	filterRoute := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_route")))
 
 	resp, err := newHeadscaleV1APIServer(h).ListNodes(r.Context(), &v1.ListNodesRequest{})
 	if err != nil {
@@ -410,7 +429,54 @@ func (h *Headscale) PanelNodes(w http.ResponseWriter, r *http.Request) {
 		if !ctx.showUser(uint(userID)) {
 			continue
 		}
-		if search != "" && !strings.Contains(strings.ToLower(userName), search) {
+
+		name := n.GetGivenName()
+		if name == "" {
+			name = n.GetName()
+		}
+
+		ipJoined := strings.Join(n.GetIpAddresses(), ", ")
+		tags := n.GetTags()
+
+		// 搜索同时匹配节点名、注册名、IP 和用户名；面板旧版只匹配用户名，
+		// 节点多了以后几乎没法用。
+		if search != "" {
+			haystack := strings.ToLower(strings.Join([]string{name, n.GetName(), ipJoined, userName}, " "))
+			if !strings.Contains(haystack, search) {
+				continue
+			}
+		}
+
+		if filterUser != "" {
+			if filterUser == "tag-owned" {
+				if len(tags) == 0 {
+					continue
+				}
+			} else if userName != filterUser {
+				continue
+			}
+		}
+
+		if filterTag != "" {
+			found := false
+
+			for _, tag := range tags {
+				if tag == filterTag {
+					found = true
+					break
+				}
+			}
+
+			if !found {
+				continue
+			}
+		}
+
+		if filterStatus == "online" && !n.GetOnline() {
+			continue
+		}
+
+		if filterStatus == "offline" && n.GetOnline() {
 			continue
 		}
 
@@ -424,9 +490,21 @@ func (h *Headscale) PanelNodes(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		name := n.GetGivenName()
-		if name == "" {
-			name = n.GetName()
+		hasExit := hasExitRoute(approved)
+
+		switch filterRoute {
+		case "exit":
+			if !hasExit {
+				continue
+			}
+		case "subnet":
+			if !hasSubnet {
+				continue
+			}
+		case "none":
+			if hasExit || hasSubnet {
+				continue
+			}
 		}
 
 		host := n.GetHostInfo()
@@ -434,16 +512,17 @@ func (h *Headscale) PanelNodes(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, map[string]any{
 			"id":             n.GetId(),
 			"userName":       userName,
-			"tags":           n.GetTags(),
-			"isTagged":       len(n.GetTags()) > 0,
+			"tags":           tags,
+			"isTagged":       len(tags) > 0,
 			"name":           name,
-			"ip":             strings.Join(n.GetIpAddresses(), ", "),
+			"ip":             ipJoined,
 			"lastTime":       panelTS(n.GetLastSeen()),
 			"createTime":     panelTS(n.GetCreatedAt()),
+			"expiry":         panelTS(n.GetExpiry()),
 			"OS":             host.GetOs(),
 			"Client":         host.GetIpnVersion(),
 			"online":         n.GetOnline(),
-			"isExitNode":     hasExitRoute(approved),
+			"isExitNode":     hasExit,
 			"hasSubnets":     hasSubnet,
 			"approvedRoutes": strings.Join(approved, ", "),
 		})
@@ -625,6 +704,67 @@ func (h *Headscale) PanelNodeSetTags(w http.ResponseWriter, r *http.Request) {
 	panelRes(w, "0", "标签已更新", nil)
 }
 
+// PanelNodeExpire POST /api/node/expire —— 设置节点 Key 的到期时间。
+// disable_expiry=1 表示永不过期；不传 expiry 表示立即过期。
+func (h *Headscale) PanelNodeExpire(w http.ResponseWriter, r *http.Request) {
+	ctx, ok := h.panelCtx(r)
+	if !ok {
+		panelRes(w, "1", "未登录", nil)
+		return
+	}
+
+	if !panelRequireManager(w, ctx) {
+		return
+	}
+
+	_ = r.ParseForm()
+
+	var id uint64
+
+	fmt.Sscanf(r.FormValue("node_id"), "%d", &id)
+
+	node, ok := h.state.GetNodeByID(types.NodeID(id))
+	if !ok {
+		panelRes(w, "1", "节点不存在", nil)
+		return
+	}
+
+	req := &v1.ExpireNodeRequest{NodeId: id}
+	raw := strings.TrimSpace(r.FormValue("expiry"))
+	detail := "节点立即过期"
+
+	switch {
+	case r.FormValue("disable_expiry") == "1",
+		strings.EqualFold(r.FormValue("disable_expiry"), "true"):
+		req.DisableExpiry = true
+		detail = "节点永不过期"
+	case raw != "":
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			t, err = time.ParseInLocation("2006-01-02 15:04:05", raw, time.Local)
+		}
+		if err != nil {
+			panelRes(w, "1", "到期时间格式不正确", nil)
+			return
+		}
+
+		req.Expiry = timestamppb.New(t)
+		detail = "节点到期时间改为 " + t.Local().Format("2006-01-02 15:04:05")
+	}
+
+	resp, err := newHeadscaleV1APIServer(h).ExpireNode(r.Context(), req)
+	if err != nil {
+		panelRes(w, "1", panelHeadscaleErr(err), nil)
+		return
+	}
+
+	name := node.Proto().GetName()
+	h.panelLog(ctx, r, "node.expire", name, detail)
+	panelRes(w, "0", "到期时间已更新", map[string]any{
+		"expiry": panelTS(resp.GetNode().GetExpiry()),
+	})
+}
+
 func containsString(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {
@@ -699,6 +839,32 @@ func (h *Headscale) PanelNodeInfo(w http.ResponseWriter, r *http.Request) {
 		fqdn = shortDomain + "." + h.cfg.DNSConfig.BaseDomain
 	}
 
+	// 连通性信息直接来自节点上报的 Endpoints 和 Hostinfo.NetInfo。
+	// headscale 只剔除了 DERP 延迟，其它字段都保留，不需要像 headplane
+	// 那样额外跑一个 agent 节点。
+	endpoints := make([]string, 0, node.Endpoints().Len())
+	for _, ep := range node.Endpoints().All() {
+		endpoints = append(endpoints, ep.String())
+	}
+
+	netInfo := map[string]any{}
+	if hi := node.Hostinfo(); hi.Valid() {
+		if ni := hi.NetInfo(); ni.Valid() {
+			netInfo = map[string]any{
+				"preferredDerp":         int(ni.PreferredDERP()),
+				"linkType":              ni.LinkType(),
+				"mappingVariesByDestIP": panelOptBool(ni.MappingVariesByDestIP()),
+				"workingIPv6":           panelOptBool(ni.WorkingIPv6()),
+				"workingUDP":            panelOptBool(ni.WorkingUDP()),
+				"upnp":                  panelOptBool(ni.UPnP()),
+				"pmp":                   panelOptBool(ni.PMP()),
+				"pcp":                   panelOptBool(ni.PCP()),
+				"havePortMap":           ni.HavePortMap(),
+				"firewallMode":          ni.FirewallMode(),
+			}
+		}
+	}
+
 	row := map[string]any{
 		"id": id, "online": protoNode.GetOnline(), "expiry": panelTS(protoNode.GetExpiry()),
 		"name": protoNode.GetGivenName(), "hostname": protoNode.GetName(),
@@ -710,6 +876,7 @@ func (h *Headscale) PanelNodeInfo(w http.ResponseWriter, r *http.Request) {
 		"Machine": host.GetMachine(), "DeviceModel": host.GetDeviceModel(), "GoVersion": host.GetGoVersion(),
 		"Routes":    strings.Join(protoNode.GetApprovedRoutes(), ", "),
 		"createdAt": panelTS(protoNode.GetCreatedAt()), "lastSeen": panelTS(protoNode.GetLastSeen()),
+		"endpoints": endpoints, "netInfo": netInfo,
 	}
 	panelTable(w, []map[string]any{row}, 1)
 }

@@ -34,7 +34,13 @@
             <span class="v">{{ node.id }}<button class="copy" @click="copy(String(node.id))">{{ t('复制', 'Copy') }}</button></span>
           </div>
           <div class="row"><span class="k">{{ t('Tailscale 版本', 'Tailscale version') }}</span><span class="v">{{ node.Client || '-' }}</span></div>
-          <div class="row"><span class="k">{{ t('到期时间', 'Key expiry') }}</span><span class="v">{{ node.expiry || t('永不过期', 'No expiry') }}</span></div>
+          <div class="row">
+            <span class="k">{{ t('到期时间', 'Key expiry') }}</span>
+            <span class="v">
+              {{ node.expiry || t('永不过期', 'No expiry') }}
+              <button v-if="isManager()" class="copy" @click="openExpireDlg">{{ t('修改', 'Edit') }}</button>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -70,9 +76,53 @@
           <div v-if="node.Routes" class="row"><span class="k">{{ t('已批准路由', 'Approved routes') }}</span><span class="v">{{ node.Routes }}</span></div>
         </div>
       </div>
+
+      <div v-if="hasConnectivity" class="section">
+        <div class="section-title">{{ t('连通性', 'Connectivity') }}</div>
+        <div class="rows">
+          <div v-if="node.endpoints && node.endpoints.length" class="row">
+            <span class="k">Endpoints</span>
+            <span class="v">
+              <span v-for="ep in node.endpoints" :key="ep" class="ep">{{ ep }}</span>
+              <button class="copy" @click="copy(node.endpoints.join('\n'))">{{ t('复制', 'Copy') }}</button>
+            </span>
+          </div>
+          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('首选 DERP', 'Preferred DERP') }}</span><span class="v">{{ netInfo.preferredDerp ? netInfo.preferredDerp : '-' }}</span></div>
+          <div v-if="hasNetInfo && netInfo.linkType" class="row"><span class="k">{{ t('链路类型', 'Link type') }}</span><span class="v">{{ netInfo.linkType }}</span></div>
+          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('NAT 映射随目标变化', 'NAT mapping varies') }}</span><span class="v">{{ tri(netInfo.mappingVariesByDestIP) }}</span></div>
+          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('IPv6 可用', 'IPv6 works') }}</span><span class="v">{{ tri(netInfo.workingIPv6) }}</span></div>
+          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('UDP 可用', 'UDP works') }}</span><span class="v">{{ tri(netInfo.workingUDP) }}</span></div>
+          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('端口映射', 'Port mapping') }}</span><span class="v">{{ netInfo.havePortMap ? t('已建立', 'Active') : t('无', 'None') }}</span></div>
+          <div v-if="hasNetInfo" class="row"><span class="k">UPnP / NAT-PMP / PCP</span><span class="v">{{ [tri(netInfo.upnp), tri(netInfo.pmp), tri(netInfo.pcp)].join(' / ') }}</span></div>
+          <div v-if="hasNetInfo && netInfo.firewallMode" class="row"><span class="k">{{ t('防火墙模式', 'Firewall mode') }}</span><span class="v">{{ netInfo.firewallMode }}</span></div>
+        </div>
+      </div>
     </template>
 
     <el-empty v-else :description="t('节点不存在或无权查看', 'Node not found or no access')" :image-size="60" />
+
+    <el-dialog v-model="expireDlg" :title="t('修改节点到期时间', 'Edit key expiry')" width="420px" append-to-body>
+      <el-radio-group v-model="expireMode" class="expire-modes">
+        <el-radio value="date">{{ t('指定时间', 'Set a date') }}</el-radio>
+        <el-radio value="never">{{ t('永不过期', 'Never expire') }}</el-radio>
+        <el-radio value="now">{{ t('立即过期', 'Expire now') }}</el-radio>
+      </el-radio-group>
+      <el-date-picker
+        v-if="expireMode === 'date'"
+        v-model="expireAt"
+        type="datetime"
+        :placeholder="t('选择到期时间', 'Pick an expiry time')"
+        format="YYYY-MM-DD HH:mm:ss"
+        value-format="YYYY-MM-DD HH:mm:ss"
+        style="width: 100%; margin-top: 12px"
+      />
+      <div v-else-if="expireMode === 'now'" class="expire-tip">{{ t('节点会立即失去连接，需要重新认证后才能回来。', 'The node is disconnected immediately and must re-authenticate to come back.') }}</div>
+      <div v-else class="expire-tip">{{ t('节点 Key 不再过期。', 'The node key will never expire.') }}</div>
+      <template #footer>
+        <el-button @click="expireDlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="expireSaving" :disabled="expireMode === 'date' && !expireAt" @click="saveExpire">{{ t('保存', 'Save') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -80,7 +130,8 @@
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, ref, watch } from 'vue'
 import api, { ok } from '../api'
-import { t } from '../i18n'
+import { t, apiMsg } from '../i18n'
+import { isManager } from '../store'
 
 const props = defineProps({
   nodeId: { type: [String, Number], required: true },
@@ -105,6 +156,48 @@ const osVersionText = computed(() => {
   if (n.GoVersion) parts.push(n.GoVersion.replace(/^go/i, 'Go '))
   return parts.join(' · ') || '-'
 })
+
+const netInfo = computed(() => node.value?.netInfo || {})
+const hasNetInfo = computed(() => Object.keys(netInfo.value).length > 0)
+const hasConnectivity = computed(() => hasNetInfo.value || (node.value?.endpoints?.length > 0))
+
+function tri(value) {
+  if (value === 'true') return t('是', 'Yes')
+  if (value === 'false') return t('否', 'No')
+  return t('未上报', 'Not reported')
+}
+
+const expireDlg = ref(false)
+const expireSaving = ref(false)
+const expireMode = ref('date')
+const expireAt = ref('')
+
+function openExpireDlg() {
+  expireMode.value = node.value?.expiry ? 'date' : 'never'
+  expireAt.value = node.value?.expiry || ''
+  expireDlg.value = true
+}
+
+async function saveExpire() {
+  if (expireMode.value === 'date' && !expireAt.value) return
+  expireSaving.value = true
+  try {
+    const res = await api.expireNode({
+      node_id: props.nodeId,
+      expiry: expireMode.value === 'date' ? expireAt.value : '',
+      disable_expiry: expireMode.value === 'never' ? '1' : '0',
+    })
+    if (ok(res)) {
+      ElMessage.success(t('已更新', 'Updated'))
+      expireDlg.value = false
+      await load()
+    } else {
+      ElMessage.error(apiMsg(res.msg, '修改失败', 'Failed to update'))
+    }
+  } finally {
+    expireSaving.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -160,6 +253,9 @@ watch(() => props.nodeId, load, { immediate: true })
 .row .v { color: var(--text); word-break: break-all; }
 .copy { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 12.5px; padding: 0 0 0 6px; }
 .copy:hover { text-decoration: underline; }
+.ep { display: inline-block; margin-right: 10px; font-family: Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12.5px; }
+.expire-modes { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.expire-tip { margin-top: 12px; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 600px) {
   .row { flex-direction: column; gap: 2px; }
   .row .k { width: auto; }

@@ -4,8 +4,25 @@
     <div class="page-header">
       <div class="toolbar-left">
         <template v-if="canSearch">
-          <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 260px" @keyup.enter="load(1)" @clear="load(1)" />
+          <el-input v-model="search" :placeholder="t('节点名 / IP / 用户名', 'Node name / IP / username')" clearable style="width: 240px" @keyup.enter="load(1)" @clear="load(1)" />
           <el-button type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
+          <el-select v-model="filterUser" clearable :placeholder="t('全部用户', 'All users')" style="width: 150px" @change="load(1)">
+            <el-option :label="t('标签节点', 'Tag-owned')" value="tag-owned" />
+            <el-option v-for="u in filterUsers" :key="u" :label="u" :value="u" />
+          </el-select>
+          <el-select v-model="filterTag" clearable :placeholder="t('全部标签', 'All tags')" style="width: 140px" @change="load(1)">
+            <el-option v-for="tag in filterTags" :key="tag" :label="tag" :value="tag" />
+          </el-select>
+          <el-select v-model="filterStatus" clearable :placeholder="t('全部状态', 'Any status')" style="width: 120px" @change="load(1)">
+            <el-option :label="t('在线', 'Online')" value="online" />
+            <el-option :label="t('离线', 'Offline')" value="offline" />
+          </el-select>
+          <el-select v-model="filterRoute" clearable :placeholder="t('全部路由', 'Any route')" style="width: 130px" @change="load(1)">
+            <el-option :label="t('出口节点', 'Exit node')" value="exit" />
+            <el-option :label="t('子网路由', 'Subnet router')" value="subnet" />
+            <el-option :label="t('无路由', 'No route')" value="none" />
+          </el-select>
+          <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
         </template>
         <span class="version-tip">
           <el-icon><WarningFilled /></el-icon>
@@ -127,6 +144,13 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
+const filterUser = ref('')
+const filterTag = ref('')
+const filterStatus = ref('')
+const filterRoute = ref('')
+const filterUsers = ref([])
+const filterTags = ref([])
+const hasFilters = computed(() => !!(filterUser.value || filterTag.value || filterStatus.value || filterRoute.value))
 const loading = ref(false)
 // 排序：空字符串表示交给后端默认规则（在线优先、最后在线、IP）
 const sortKey = ref('')
@@ -141,8 +165,31 @@ function onSort({ prop, order }) {
 // 普通用户/用户视图只看到自己的节点，按用户名搜索没有意义
 const canSearch = computed(() => isManager())
 watch(canSearch, (v) => {
-  if (!v && search.value) { search.value = ''; load(1) }
+  if (!v && (search.value || hasFilters.value)) {
+    search.value = ''
+    resetFilters(false)
+    load(1)
+  }
 })
+
+function resetFilters(reload = true) {
+  filterUser.value = ''
+  filterTag.value = ''
+  filterStatus.value = ''
+  filterRoute.value = ''
+  if (reload) load(1)
+}
+
+async function loadFilterOptions() {
+  try {
+    const [userRes, tagRes] = await Promise.all([
+      api.users({ page: 1, limit: -1 }),
+      api.tagOptions(),
+    ])
+    if (ok(userRes)) filterUsers.value = (userRes.data || []).map((r) => r.userName).filter(Boolean)
+    if (ok(tagRes)) filterTags.value = tagRes.data || []
+  } catch (e) { /* 筛选选项拿不到时仍可搜索 */ }
+}
 
 const editDlg = ref(false)
 const editRow = ref(null)
@@ -175,6 +222,10 @@ async function load(p) {
       page: page.value,
       limit: limit.value,
       search_name: search.value,
+      filter_user: filterUser.value,
+      filter_tag: filterTag.value,
+      filter_status: filterStatus.value,
+      filter_route: filterRoute.value,
       sort: sortKey.value,
       order: sortOrder.value,
     })
@@ -275,6 +326,7 @@ async function doRegister() {
 onMounted(() => {
   openFromQuery(route.query.view)
   load()
+  if (canSearch.value) loadFilterOptions()
 })
 </script>
 

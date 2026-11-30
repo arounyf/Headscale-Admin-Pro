@@ -59,9 +59,10 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('操作', 'Actions')" width="190">
+        <el-table-column :label="t('操作', 'Actions')" width="230">
           <template #default="{ row }">
             <el-button size="small" type="primary" link @click="openEdit(row)">{{ t('编辑', 'Edit') }}</el-button>
+            <el-button v-if="isManager()" size="small" link @click="openGroups(row)">{{ t('分组', 'Groups') }}</el-button>
             <el-button size="small" link @click="showDetail(row)">{{ t('查看', 'View') }}</el-button>
             <el-button size="small" type="danger" link @click="del(row)">{{ t('删除', 'Delete') }}</el-button>
           </template>
@@ -93,6 +94,22 @@
       <template #footer>
         <el-button @click="editDlg = false">{{ t('取消', 'Cancel') }}</el-button>
         <el-button type="primary" :loading="editSaving" @click="saveEdit">{{ t('保存', 'Save') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="groupDlg" :title="t('ACL 分组', 'ACL groups') + (groupUser ? ' · ' + groupUser.userName : '')" width="480px">
+      <div v-if="!allGroups.length" class="group-empty">{{ t('策略里还没有分组，可以在下面新建。', 'No groups in the policy yet. Create one below.') }}</div>
+      <el-checkbox-group v-else v-model="selectedGroups" class="group-list">
+        <el-checkbox v-for="g in allGroups" :key="g" :value="g">{{ g }}</el-checkbox>
+      </el-checkbox-group>
+      <div class="group-new">
+        <el-input v-model="newGroup" placeholder="group:dev" @keyup.enter="addNewGroup" />
+        <el-button @click="addNewGroup">{{ t('添加', 'Add') }}</el-button>
+      </div>
+      <div class="edit-tip">{{ t('分组名单保存在 ACL 策略里；保存会重新生成策略文本，注释会被移除。', 'Group membership lives in the ACL policy; saving regenerates the policy text and drops comments.') }}</div>
+      <template #footer>
+        <el-button @click="groupDlg = false">{{ t('取消', 'Cancel') }}</el-button>
+        <el-button type="primary" :loading="groupSaving" @click="saveGroups">{{ t('保存', 'Save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -147,6 +164,8 @@ import api, { ok } from '../api'
 import { t, apiMsg, isEn, okCancel } from '../i18n'
 import { theme } from '../theme'
 import { useNarrow } from '../useMedia'
+import { isManager } from '../store'
+import { asUserReference, isValidGroupName, parsePolicy, serializePolicy } from '../aclPolicy'
 
 const narrow = useNarrow()
 const rows = ref([])
@@ -172,6 +191,91 @@ const editForm = ref({ expire: '', node: 0, routeOn: false, enableOn: false })
 
 const detailDlg = ref(false)
 const detail = ref({})
+
+const groupDlg = ref(false)
+const groupUser = ref(null)
+const groupSaving = ref(false)
+const allGroups = ref([])
+const selectedGroups = ref([])
+const newGroup = ref('')
+const groupPolicy = ref(null)
+const groupHasComments = ref(false)
+
+async function openGroups(row) {
+  try {
+    const res = await api.getAcl()
+    if (!ok(res)) {
+      ElMessage.error(apiMsg(res.msg, '加载 ACL 失败', 'Failed to load ACL'))
+      return
+    }
+    const parsed = parsePolicy(res.data || '')
+    if (!parsed.ok) {
+      ElMessage.error(t('ACL 策略有语法错误，请先到 ACL 页面修正', 'Fix the ACL syntax errors first'))
+      return
+    }
+    groupPolicy.value = parsed.policy
+    groupHasComments.value = parsed.hasComments
+    allGroups.value = Object.keys(parsed.policy.groups).sort()
+    const refName = asUserReference(row.userName)
+    selectedGroups.value = allGroups.value.filter((g) => {
+      const members = parsed.policy.groups[g] || []
+      return members.includes(refName) || members.includes(row.userName)
+    })
+    groupUser.value = row
+    newGroup.value = ''
+    groupDlg.value = true
+  } catch (e) {
+    ElMessage.error(t('加载 ACL 失败', 'Failed to load ACL'))
+  }
+}
+
+function addNewGroup() {
+  const name = newGroup.value.trim()
+  if (!name) return
+  if (!isValidGroupName(name)) {
+    ElMessage.warning(t('分组名必须以 group: 开头，只能包含小写字母、数字和短横线', 'Group names must start with group: and use lowercase letters, numbers and dashes'))
+    return
+  }
+  if (!allGroups.value.includes(name)) allGroups.value = [...allGroups.value, name].sort()
+  if (!selectedGroups.value.includes(name)) selectedGroups.value = [...selectedGroups.value, name]
+  newGroup.value = ''
+}
+
+async function saveGroups() {
+  if (!groupUser.value || !groupPolicy.value) return
+  if (groupHasComments.value) {
+    try {
+      await ElMessageBox.confirm(
+        t('保存会重新生成 ACL 策略文本并移除注释，继续？', 'Saving regenerates the ACL policy and removes comments. Continue?'),
+        t('提示', 'Notice'),
+        { type: 'warning', ...okCancel() },
+      )
+    } catch (e) { return }
+  }
+  groupSaving.value = true
+  try {
+    const refName = asUserReference(groupUser.value.userName)
+    const selected = new Set(selectedGroups.value)
+    const groups = { ...groupPolicy.value.groups }
+    for (const g of selected) if (!groups[g]) groups[g] = []
+    for (const [g, members] of Object.entries(groups)) {
+      const rest = members.filter((m) => m !== refName && m !== groupUser.value.userName)
+      groups[g] = selected.has(g) ? [...rest, refName] : rest
+    }
+    for (const g of Object.keys(groups)) {
+      if (!selected.has(g) && groups[g].length === 0) delete groups[g]
+    }
+    const res = await api.saveAcl(serializePolicy({ ...groupPolicy.value, groups }))
+    if (ok(res)) {
+      ElMessage.success(t('分组已保存', 'Groups saved'))
+      groupDlg.value = false
+    } else {
+      ElMessage.error(apiMsg(res.msg, '保存失败', 'Failed to save'))
+    }
+  } finally {
+    groupSaving.value = false
+  }
+}
 
 const statDays = ref(7)
 const statsLoading = ref(false)
@@ -406,6 +510,9 @@ onMounted(() => load())
 .stat-chip b { font-size: 16px; color: var(--text); font-weight: 600; }
 
 .user-chart { height: 280px; margin-top: 8px; }
+.group-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; margin-bottom: 14px; }
+.group-new { display: flex; gap: 8px; margin-bottom: 10px; }
+.group-empty { margin-bottom: 14px; color: var(--text-3); font-size: 13px; }
 
 @media (max-width: 600px) {
   .analysis-head { margin-top: 14px; }
