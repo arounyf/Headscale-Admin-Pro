@@ -27,7 +27,9 @@
               <el-option :label="t('有在线节点', 'Has online node')" value="has" />
               <el-option :label="t('无在线节点', 'No online node')" value="none" />
             </el-select>
-            <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+            <transition name="reset-fade">
+              <el-button v-if="hasFilters" @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+            </transition>
           </template>
         </div>
         <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>

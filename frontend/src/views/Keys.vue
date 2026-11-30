@@ -18,7 +18,9 @@
           <el-option :label="t('临时节点', 'Ephemeral')" value="yes" />
           <el-option :label="t('持久节点', 'Persistent')" value="no" />
         </el-select>
-        <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+        <transition name="reset-fade">
+          <el-button v-if="hasFilters" @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+        </transition>
       </div>
       <div style="display: flex; gap: 8px">
         <el-button type="primary" plain :icon="Plus" @click="openAdd">{{ t('新建', 'New') }}</el-button>

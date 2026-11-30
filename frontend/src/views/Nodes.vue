@@ -22,7 +22,9 @@
             <el-option :label="t('子网路由', 'Subnet router')" value="subnet" />
             <el-option :label="t('无路由', 'No route')" value="none" />
           </el-select>
-          <el-button v-if="hasFilters" @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+          <transition name="reset-fade">
+            <el-button v-if="hasFilters" @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+          </transition>
         </template>
       </div>
       <div class="toolbar-right">
