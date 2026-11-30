@@ -153,6 +153,52 @@ function fmtSpeed(n) {
   return fmtBytes(n) + '/s'
 }
 
+// 长区间里每个点只是一个采样桶，单独看某一点的速率没有意义：
+// 24 小时显示「最近 1 小时」的滚动累计，7 天显示「当天」的累计。
+function windowTip(params, data, range) {
+  const p = params && params[0]
+  if (!p) return ''
+
+  const tsList = data.ts || []
+  const ts = Number(tsList[p.dataIndex])
+  if (!ts) return ''
+
+  let from
+  let to
+  let sub
+
+  if (range === '24h') {
+    from = ts - 3600
+    to = ts
+    sub = t('最近 1 小时', 'Last hour')
+  } else {
+    const d = new Date(ts * 1000)
+    from = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000
+    to = from + 86400
+    sub = t('当天累计', 'Day total')
+  }
+
+  const sentBytes = data.sent_bytes || []
+  const recvBytes = data.recv_bytes || []
+  let sent = 0
+  let recv = 0
+
+  for (let i = 0; i < tsList.length; i++) {
+    const v = Number(tsList[i])
+    const inRange = range === '24h' ? v > from && v <= to : v >= from && v < to
+    if (!inRange) continue
+    sent += Number(sentBytes[i]) || 0
+    recv += Number(recvBytes[i]) || 0
+  }
+
+  const m0 = (params[0] && params[0].marker) || ''
+  const m1 = (params[1] && params[1].marker) || ''
+
+  return `${p.axisValue} · ${sub}<br/>`
+    + `${m0}${t('发送', 'Sent')} <b>${fmtBytes(sent)}</b><br/>`
+    + `${m1}${t('接收', 'Received')} <b>${fmtBytes(recv)}</b>`
+}
+
 function progressColor(v) {
   return v > 80 ? '#f56c6c' : v > 50 ? '#f9a23f' : '#5d87ff'
 }
@@ -229,13 +275,16 @@ async function loadLive() {
     const axisColor = theme.dark ? '#79859a' : '#909399'
     const lineColor = theme.dark ? '#2b3646' : '#e4e7ed'
     const splitColor = theme.dark ? '#232c3a' : '#f0f2f5'
+    const longRange = liveRange.value === '24h' || liveRange.value === '7d'
 
     chart.setOption({
       color: ['#5d87ff', '#38c0fc'],
       // 实时图不做入场和更新动画：数据是「已经发生的最近 3 分钟」，
       // 每次进页面都应该直接是完整曲线，而不是从左往右重新画一遍。
       animation: false,
-      tooltip: { trigger: 'axis', valueFormatter: (v) => fmtSpeed(v) },
+      tooltip: longRange
+        ? { trigger: 'axis', formatter: (ps) => windowTip(ps, data, liveRange.value) }
+        : { trigger: 'axis', valueFormatter: (v) => fmtSpeed(v) },
       grid: { left: 62, right: 66, top: 34, bottom: 30 },
       xAxis: {
         type: 'category',

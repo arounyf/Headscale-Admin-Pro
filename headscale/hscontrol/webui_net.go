@@ -374,6 +374,8 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 
 	type bucketAcc struct {
 		sent, recv float64
+		bytesSent  uint64
+		bytesRecv  uint64
 		n          int
 	}
 
@@ -405,6 +407,8 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 		}
 		acc.sent += float64(ds) / float64(dt)
 		acc.recv += float64(dr) / float64(dt)
+		acc.bytesSent += ds
+		acc.bytesRecv += dr
 		acc.n++
 	}
 
@@ -420,14 +424,20 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	labels := make([]string, 0, len(keys))
+	tsList := make([]int64, 0, len(keys))
 	sent := make([]float64, 0, len(keys))
 	recv := make([]float64, 0, len(keys))
+	sentBytes := make([]uint64, 0, len(keys))
+	recvBytes := make([]uint64, 0, len(keys))
 
 	for _, k := range keys {
 		acc := agg[k]
 		labels = append(labels, time.Unix(k, 0).Format(layout))
+		tsList = append(tsList, k)
 		sent = append(sent, math.Round(acc.sent/float64(acc.n)*10)/10)
 		recv = append(recv, math.Round(acc.recv/float64(acc.n)*10)/10)
+		sentBytes = append(sentBytes, acc.bytesSent)
+		recvBytes = append(recvBytes, acc.bytesRecv)
 	}
 
 	curSent, curRecv := 0.0, 0.0
@@ -438,8 +448,11 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 
 	webJSON(w, http.StatusOK, map[string]any{"code": 0, "data": map[string]any{
 		"labels":     labels,
+		"ts":         tsList,
 		"sent":       sent,
 		"recv":       recv,
+		"sent_bytes": sentBytes,
+		"recv_bytes": recvBytes,
 		"sent_speed": curSent,
 		"recv_speed": curRecv,
 		"total_sent": totalSent,
