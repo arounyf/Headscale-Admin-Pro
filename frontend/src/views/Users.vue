@@ -2,9 +2,29 @@
   <div class="list-stack">
     <div class="page-card list-toolbar">
       <div class="page-header">
-        <div style="display: flex; gap: 10px">
-          <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 260px" @keyup.enter="load(1)" @clear="load(1)" />
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+          <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 240px" @keyup.enter="load(1)" @clear="load(1)" />
           <el-button type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
+          <template v-if="isManager()">
+            <el-select v-model="filterRole" clearable :placeholder="t('全部角色', 'All roles')" style="width: 130px" @change="load(1)">
+              <el-option :label="t('超级管理员', 'Admin')" value="manager" />
+              <el-option :label="t('普通用户', 'User')" value="user" />
+            </el-select>
+            <el-select v-model="filterStatus" clearable :placeholder="t('全部状态', 'Any status')" style="width: 120px" @change="load(1)">
+              <el-option :label="t('启用', 'Enabled')" value="enabled" />
+              <el-option :label="t('停用', 'Disabled')" value="disabled" />
+            </el-select>
+            <el-select v-model="filterExpire" clearable :placeholder="t('全部到期', 'Any expiry')" style="width: 130px" @change="load(1)">
+              <el-option :label="t('未到期', 'Active')" value="active" />
+              <el-option :label="t('已到期', 'Expired')" value="expired" />
+              <el-option :label="t('未设置', 'Not set')" value="none" />
+            </el-select>
+            <el-select v-model="filterRoute" clearable :placeholder="t('全部路由权限', 'Any route access')" style="width: 140px" @change="load(1)">
+              <el-option :label="t('允许', 'Allowed')" value="allowed" />
+              <el-option :label="t('禁止', 'Blocked')" value="blocked" />
+            </el-select>
+            <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+          </template>
         </div>
         <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>
       </div>
@@ -150,7 +170,7 @@
 <script setup>
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { ElMessageBox } from 'element-plus/es/components/message-box/index'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -172,7 +192,20 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
+const filterRole = ref('')
+const filterStatus = ref('')
+const filterExpire = ref('')
+const filterRoute = ref('')
+const hasFilters = computed(() => !!(filterRole.value || filterStatus.value || filterExpire.value || filterRoute.value))
 const loading = ref(false)
+
+function resetFilters() {
+  filterRole.value = ''
+  filterStatus.value = ''
+  filterExpire.value = ''
+  filterRoute.value = ''
+  load(1)
+}
 // 排序：空字符串表示不指定，由后端用默认规则（在线节点多的在前）
 const sortKey = ref('')
 const sortOrder = ref('')
@@ -301,6 +334,10 @@ async function load(p) {
       page: page.value,
       limit: limit.value,
       search_name: search.value,
+      filter_role: filterRole.value,
+      filter_status: filterStatus.value,
+      filter_expire: filterExpire.value,
+      filter_route: filterRoute.value,
       sort: sortKey.value,
       order: sortOrder.value,
     })

@@ -1018,6 +1018,10 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 
 	admins, _ := h.state.AllUserAdminFields()
 	search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search_name")))
+	filterRole := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_role")))
+	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_status")))
+	filterExpire := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_expire")))
+	filterRoute := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_route")))
 
 	// 每个用户实际有多少节点、其中多少在线，用于「用户」列表的默认排序。
 	nodeTotal := map[uint64]int{}
@@ -1036,6 +1040,7 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	now := time.Now()
 	rows := make([]map[string]any, 0, len(users))
 
 	for i := range users {
@@ -1047,20 +1052,62 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		a := admins[u.ID]
+		role := a.Role
+		expireISO := panelISOFromWall(a.Expire)
+		route := panelFlag(a.Route)
+		enable := panelFlag(a.Enable)
+
+		if filterRole != "" && strings.ToLower(role) != filterRole {
+			continue
+		}
+		if filterStatus == "enabled" && enable != "1" {
+			continue
+		}
+		if filterStatus == "disabled" && enable == "1" {
+			continue
+		}
+		if filterRoute == "allowed" && route != "1" {
+			continue
+		}
+		if filterRoute == "blocked" && route == "1" {
+			continue
+		}
+
+		switch filterExpire {
+		case "none":
+			if expireISO != "" {
+				continue
+			}
+		case "expired", "active":
+			if expireISO == "" {
+				continue
+			}
+
+			t, err := time.Parse(time.RFC3339, expireISO)
+			if err != nil {
+				continue
+			}
+
+			expired := t.Before(now)
+			if (filterExpire == "expired") != expired {
+				continue
+			}
+		}
+
 		rows = append(rows, map[string]any{
 			"id":         u.ID,
 			"userName":   u.Name,
 			"createTime": u.CreatedAt.Local().Format("2006-01-02 15:04:05"),
 			"cellphone":  a.Cellphone,
 			"email":      u.Email,
-			"role":       a.Role,
+			"role":       role,
 			"expire":     trimZone(a.Expire),
-			"expire_iso": panelISOFromWall(a.Expire),
+			"expire_iso": expireISO,
 			"node":       a.Node,
 			"online":     nodeOnline[uint64(u.ID)],
 			"nodes":      nodeTotal[uint64(u.ID)],
-			"route":      panelFlag(a.Route),
-			"enable":     panelFlag(a.Enable),
+			"route":      route,
+			"enable":     enable,
 		})
 	}
 
