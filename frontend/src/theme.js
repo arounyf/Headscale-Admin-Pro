@@ -123,9 +123,9 @@ function hslToHex(h, s, l) {
 function statPalette(base, accent) {
   const [h, s, l] = hexToHsl(base)
 
-  // 极简主题本来就是无彩色，保持灰阶（同时保证白字对比度）
+  // 极简主题本身无彩色，图标单独给一套彩白配色，避免整页只剩灰
   if (s < 15) {
-    return [base, '#3f3f46', '#52525b', accent]
+    return ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6']
   }
 
   const sat = Math.min(Math.max(s, 58), 86)
