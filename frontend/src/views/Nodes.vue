@@ -30,7 +30,7 @@
         <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>
         <span v-if="canSearch" class="version-hint">
           <el-icon><WarningFilled /></el-icon>
-          <span>{{ t('客户端版本低于 ', 'Nodes older than ') }}<b>v1.80.0</b>{{ t(' 的节点请尽快升级', ' should be upgraded') }}</span>
+          <span>{{ t('客户端版本低于 ', 'Nodes older than ') }}<b>v1.80.0</b>{{ t(' 的节点请立即升级', ' should be upgraded now') }}</span>
         </span>
       </div>
     </div>
