@@ -106,6 +106,7 @@ import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
 import { isManager } from '../store'
 import { useNarrow } from '../useMedia'
+import { useCachedFilters } from '../useCachedFilters'
 
 const narrow = useNarrow()
 const rows = ref([])
@@ -113,9 +114,11 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
-const filterExpire = ref('')
-const filterReusable = ref('')
-const filterEphemeral = ref('')
+const { filterExpire, filterReusable, filterEphemeral } = useCachedFilters('hs-filters-keys', {
+  filterExpire: '',
+  filterReusable: '',
+  filterEphemeral: '',
+})
 const hasFilters = computed(() => !!(filterExpire.value || filterReusable.value || filterEphemeral.value))
 const loading = ref(false)
 

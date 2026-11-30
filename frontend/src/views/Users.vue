@@ -181,6 +181,7 @@ import api, { ok } from '../api'
 import { t, apiMsg, isEn, okCancel } from '../i18n'
 import { theme } from '../theme'
 import { useNarrow } from '../useMedia'
+import { useCachedFilters } from '../useCachedFilters'
 import { isManager } from '../store'
 import { asUserReference, isValidGroupName, parsePolicy, serializePolicy } from '../aclPolicy'
 
@@ -190,11 +191,13 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
-const filterRole = ref('')
-const filterStatus = ref('')
-const filterExpire = ref('')
-const filterRoute = ref('')
-const filterOnline = ref('')
+const { filterRole, filterStatus, filterExpire, filterRoute, filterOnline } = useCachedFilters('hs-filters-users', {
+  filterRole: '',
+  filterStatus: '',
+  filterExpire: '',
+  filterRoute: '',
+  filterOnline: '',
+})
 const hasFilters = computed(() => !!(filterRole.value || filterStatus.value || filterExpire.value || filterRoute.value || filterOnline.value))
 const loading = ref(false)
 

@@ -135,6 +135,7 @@ import api, { ok } from '../api'
 import { t, apiMsg, okCancel } from '../i18n'
 import { isManager } from '../store'
 import { useNarrow } from '../useMedia'
+import { useCachedFilters } from '../useCachedFilters'
 
 const narrow = useNarrow()
 const route = useRoute()
@@ -144,10 +145,12 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
-const filterUser = ref('')
-const filterTag = ref('')
-const filterStatus = ref('')
-const filterRoute = ref('')
+const { filterUser, filterTag, filterStatus, filterRoute } = useCachedFilters('hs-filters-nodes', {
+  filterUser: '',
+  filterTag: '',
+  filterStatus: '',
+  filterRoute: '',
+})
 const filterUsers = ref([])
 const filterTags = ref([])
 const hasFilters = computed(() => !!(filterUser.value || filterTag.value || filterStatus.value || filterRoute.value))
