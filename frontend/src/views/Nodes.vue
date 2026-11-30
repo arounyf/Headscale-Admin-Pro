@@ -23,17 +23,26 @@
             <el-option :label="t('无路由', 'No route')" value="none" />
           </el-select>
           <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
+          <el-button
+            class="version-tip-btn"
+            :type="versionTipOpen ? 'warning' : 'info'"
+            plain
+            :icon="WarningFilled"
+            :title="versionTipText"
+            @click="versionTipOpen = !versionTipOpen"
+          >{{ t('版本提醒', 'Version notice') }}</el-button>
         </template>
-        <span class="version-tip">
-          <el-icon><WarningFilled /></el-icon>
-          {{ t('客户端版本低于 ', 'Nodes older than ') }}<b>v1.80.0</b>{{ t(' 的节点请尽快升级', ' should be upgraded') }}
-        </span>
       </div>
       <div class="toolbar-right">
         <el-button type="primary" plain :icon="Plus" @click="registerDlg = true">{{ t('添加节点', 'Add node') }}</el-button>
         <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>
       </div>
     </div>
+    </div>
+
+    <div v-if="canSearch && versionTipOpen" class="version-hint">
+      <el-icon><WarningFilled /></el-icon>
+      <span>{{ t('客户端版本低于 ', 'Nodes older than ') }}<b>v1.80.0</b>{{ t(' 的节点请尽快升级', ' should be upgraded') }}</span>
     </div>
 
     <div class="page-card list-body">
@@ -154,6 +163,9 @@ const { filterUser, filterTag, filterStatus, filterRoute } = useCachedFilters('h
 const filterUsers = ref([])
 const filterTags = ref([])
 const hasFilters = computed(() => !!(filterUser.value || filterTag.value || filterStatus.value || filterRoute.value))
+// 低版本节点提醒：工具栏只放一个按钮，具体提示显示在表格上方，可折叠
+const versionTipOpen = ref(true)
+const versionTipText = computed(() => t('客户端版本低于 v1.80.0 的节点请尽快升级', 'Nodes running a client older than v1.80.0 should be upgraded'))
 const loading = ref(false)
 // 排序：空字符串表示交给后端默认规则（在线优先、最后在线、IP）
 const sortKey = ref('')
@@ -336,20 +348,14 @@ onMounted(() => {
 <style scoped>
 .page-header { flex-wrap: wrap; row-gap: 10px; }
 .edit-tip { color: var(--warn); font-size: 12px; line-height: 1.5; margin-top: 6px; }
-.version-tip {
-  display: inline-flex;
+.version-hint {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  margin-left: 2px;
-  color: var(--warn);
+  gap: 6px;
+  margin: -4px 4px 0;
+  color: var(--danger);
   font-size: 12.5px;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.5;
 }
-.version-tip .el-icon { font-size: 14px; }
-@media (max-width: 900px) {
-  .version-tip { white-space: normal; height: auto; line-height: 1.45; align-items: flex-start; }
-  .version-tip .el-icon { margin-top: 3px; }
-}
+.version-hint .el-icon { font-size: 14px; flex: none; }
 </style>
