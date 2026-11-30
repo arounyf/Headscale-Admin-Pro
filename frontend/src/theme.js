@@ -76,6 +76,75 @@ function mix(a, b, ratio) {
   return toHex(A.map((v, i) => v * (1 - ratio) + B[i] * ratio))
 }
 
+function hexToHsl(hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  let h = 0
+  let s = 0
+
+  if (max !== min) {
+    const d = max - min
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0)
+    else if (max === g) h = (b - r) / d + 2
+    else h = (r - g) / d + 4
+    h /= 6
+  }
+
+  return [h * 360, s * 100, l * 100]
+}
+
+function hslToHex(h, s, l) {
+  h = ((h % 360) + 360) % 360
+  s /= 100
+  l /= 100
+
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let r = 0
+  let g = 0
+  let b = 0
+
+  if (h < 60) [r, g, b] = [c, x, 0]
+  else if (h < 120) [r, g, b] = [x, c, 0]
+  else if (h < 180) [r, g, b] = [0, c, x]
+  else if (h < 240) [r, g, b] = [0, x, c]
+  else if (h < 300) [r, g, b] = [x, 0, c]
+  else [r, g, b] = [c, 0, x]
+
+  return toHex([(r + m) * 255, (g + m) * 255, (b + m) * 255])
+}
+
+// 统计卡图标的四色：主色、色相 +40、色相 -46、第二色。
+// 只旋转色相、锁定饱和度和明度，保证换主题时四块图标既跟随主色又能互相区分。
+function statPalette(base, accent) {
+  const [h, s, l] = hexToHsl(base)
+
+  // 极简主题本来就是无彩色，保持灰阶（同时保证白字对比度）
+  if (s < 15) {
+    return [base, '#3f3f46', '#52525b', accent]
+  }
+
+  const sat = Math.min(Math.max(s, 58), 86)
+  const light = Math.min(Math.max(l, 44), 56)
+
+  // 暖色/粉色系（橙、樱）往黄绿方向转会发土，改往紫红方向偏；
+  // 冷色系（蓝、绿、青）往相邻的紫或青方向偏，四个色块彼此分开。
+  const warm = h < 65 || h > 300
+  const d1 = warm ? -40 : 40
+  const d2 = warm ? -78 : -46
+
+  return [
+    base,
+    hslToHex(h + d1, sat * 0.86, light + 2),
+    hslToHex(h + d2, sat * 0.9, light),
+    accent,
+  ]
+}
+
 const storedUi = (() => {
   try { return localStorage.getItem('hs-ui') } catch (e) { return null }
 })()
@@ -104,6 +173,10 @@ export function applyTheme() {
   s.setProperty('--accent-2', t.second)
   s.setProperty('--accent-2-rgb', hexToRgb(t.second).join(', '))
   s.setProperty('--el-color-primary', t.base)
+
+  statPalette(t.base, t.second).forEach((c, i) => {
+    s.setProperty(`--stat-${i + 1}`, c)
+  })
 
   for (const n of [3, 5, 7, 8, 9]) {
     s.setProperty(`--el-color-primary-light-${n}`, mix(t.base, t.mixBg, n / 10))

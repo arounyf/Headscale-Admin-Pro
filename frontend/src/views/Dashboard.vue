@@ -10,25 +10,25 @@
 
     <div class="stat-grid" style="margin-bottom: 18px">
       <div class="stat-card" @click="$router.push('/users')">
-        <div class="stat-icon" style="background: linear-gradient(135deg,#34d399,#059669)">
+        <div class="stat-icon stat-icon-users">
           <el-icon><User /></el-icon>
         </div>
         <div><h3>{{ t('用户数量', 'Users') }}</h3><div class="num">{{ shown.user_count }}</div><div class="sub">{{ t('全部账号', 'All accounts') }}</div></div>
       </div>
       <div class="stat-card" @click="$router.push('/nodes')">
-        <div class="stat-icon" style="background: linear-gradient(135deg,#60a5fa,#2563eb)">
+        <div class="stat-icon stat-icon-nodes">
           <el-icon><Monitor /></el-icon>
         </div>
         <div><h3>{{ t('节点数量', 'Nodes') }}</h3><div class="num">{{ shown.node_count }}</div><div class="sub">{{ t('已注册设备', 'Registered devices') }}</div></div>
       </div>
       <div class="stat-card" @click="$router.push('/routes')">
-        <div class="stat-icon" style="background: linear-gradient(135deg,#fbbf24,#d97706)">
+        <div class="stat-icon stat-icon-routes">
           <el-icon><Share /></el-icon>
         </div>
         <div><h3>{{ t('路由数量', 'Routes') }}</h3><div class="num">{{ shown.route_count }}</div><div class="sub">{{ t('已批准路由', 'Approved routes') }}</div></div>
       </div>
       <div class="stat-card" @click="$router.push('/keys')">
-        <div class="stat-icon" style="background: linear-gradient(135deg,#a78bfa,#7c3aed)">
+        <div class="stat-icon stat-icon-keys">
           <el-icon><Key /></el-icon>
         </div>
         <div><h3>{{ t('密钥数量', 'Keys') }}</h3><div class="num">{{ shown.key_count }}</div><div class="sub">{{ t('预授权密钥', 'Pre-auth keys') }}</div></div>
