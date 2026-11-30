@@ -23,6 +23,10 @@
               <el-option :label="t('允许', 'Allowed')" value="allowed" />
               <el-option :label="t('禁止', 'Blocked')" value="blocked" />
             </el-select>
+            <el-select v-model="filterOnline" clearable :placeholder="t('全部在线状态', 'Any online state')" style="width: 150px" @change="load(1)">
+              <el-option :label="t('有在线节点', 'Has online node')" value="has" />
+              <el-option :label="t('无在线节点', 'No online node')" value="none" />
+            </el-select>
             <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
           </template>
         </div>
@@ -196,7 +200,8 @@ const filterRole = ref('')
 const filterStatus = ref('')
 const filterExpire = ref('')
 const filterRoute = ref('')
-const hasFilters = computed(() => !!(filterRole.value || filterStatus.value || filterExpire.value || filterRoute.value))
+const filterOnline = ref('')
+const hasFilters = computed(() => !!(filterRole.value || filterStatus.value || filterExpire.value || filterRoute.value || filterOnline.value))
 const loading = ref(false)
 
 function resetFilters() {
@@ -204,6 +209,7 @@ function resetFilters() {
   filterStatus.value = ''
   filterExpire.value = ''
   filterRoute.value = ''
+  filterOnline.value = ''
   load(1)
 }
 // 排序：空字符串表示不指定，由后端用默认规则（在线节点多的在前）
@@ -338,6 +344,7 @@ async function load(p) {
       filter_status: filterStatus.value,
       filter_expire: filterExpire.value,
       filter_route: filterRoute.value,
+      filter_online: filterOnline.value,
       sort: sortKey.value,
       order: sortOrder.value,
     })

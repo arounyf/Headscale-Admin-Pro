@@ -1022,6 +1022,7 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 	filterStatus := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_status")))
 	filterExpire := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_expire")))
 	filterRoute := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_route")))
+	filterOnline := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("filter_online")))
 
 	// 每个用户实际有多少节点、其中多少在线，用于「用户」列表的默认排序。
 	nodeTotal := map[uint64]int{}
@@ -1056,8 +1057,15 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 		expireISO := panelISOFromWall(a.Expire)
 		route := panelFlag(a.Route)
 		enable := panelFlag(a.Enable)
+		online := nodeOnline[uint64(u.ID)]
 
 		if filterRole != "" && strings.ToLower(role) != filterRole {
+			continue
+		}
+		if filterOnline == "has" && online == 0 {
+			continue
+		}
+		if filterOnline == "none" && online > 0 {
 			continue
 		}
 		if filterStatus == "enabled" && enable != "1" {
@@ -1104,7 +1112,7 @@ func (h *Headscale) PanelUsers(w http.ResponseWriter, r *http.Request) {
 			"expire":     trimZone(a.Expire),
 			"expire_iso": expireISO,
 			"node":       a.Node,
-			"online":     nodeOnline[uint64(u.ID)],
+			"online":     online,
 			"nodes":      nodeTotal[uint64(u.ID)],
 			"route":      route,
 			"enable":     enable,
