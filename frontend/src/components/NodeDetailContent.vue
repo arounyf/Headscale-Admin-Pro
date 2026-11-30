@@ -18,85 +18,83 @@
         </div>
       </div>
 
-      <div class="section">
-        <div class="section-title">{{ t('常规', 'General') }}</div>
-        <div class="rows">
-          <div class="row"><span class="k">{{ t('所属用户', 'Managed by') }}</span><span class="v">{{ node.userName || '-' }}</span></div>
-          <div class="row"><span class="k">{{ t('注册时间', 'Registered') }}</span><span class="v">{{ node.createdAt || '-' }}</span></div>
-          <div class="row">
-            <span class="k">{{ t('机器名', 'Machine name') }}</span>
-            <span class="v">{{ node.hostname || '-' }}<button v-if="node.hostname" class="copy" @click="copy(node.hostname)">{{ t('复制', 'Copy') }}</button></span>
+      <el-tabs v-model="tab" class="detail-tabs">
+        <el-tab-pane :label="t('常规', 'General')" name="general">
+          <div class="rows">
+            <div class="row"><span class="k">{{ t('所属用户', 'Managed by') }}</span><span class="v">{{ node.userName || '-' }}</span></div>
+            <div class="row"><span class="k">{{ t('注册时间', 'Registered') }}</span><span class="v">{{ node.createdAt || '-' }}</span></div>
+            <div class="row">
+              <span class="k">{{ t('机器名', 'Machine name') }}</span>
+              <span class="v">{{ node.hostname || '-' }}<button v-if="node.hostname" class="copy" @click="copy(node.hostname)">{{ t('复制', 'Copy') }}</button></span>
+            </div>
+            <div class="row"><span class="k">{{ t('操作系统', 'OS') }}</span><span class="v">{{ osText }}</span></div>
+            <div class="row"><span class="k">{{ t('系统版本', 'OS version') }}</span><span class="v">{{ osVersionText }}</span></div>
+            <div class="row">
+              <span class="k">{{ t('节点 ID', 'ID') }}</span>
+              <span class="v">{{ node.id }}<button class="copy" @click="copy(String(node.id))">{{ t('复制', 'Copy') }}</button></span>
+            </div>
+            <div class="row"><span class="k">{{ t('Tailscale 版本', 'Tailscale version') }}</span><span class="v">{{ node.Client || '-' }}</span></div>
+            <div class="row">
+              <span class="k">{{ t('到期时间', 'Key expiry') }}</span>
+              <span class="v">
+                {{ node.expiry || t('永不过期', 'No expiry') }}
+                <button v-if="isManager()" class="copy" @click="openExpireDlg">{{ t('修改', 'Edit') }}</button>
+              </span>
+            </div>
           </div>
-          <div class="row"><span class="k">{{ t('操作系统', 'OS') }}</span><span class="v">{{ osText }}</span></div>
-          <div class="row"><span class="k">{{ t('系统版本', 'OS version') }}</span><span class="v">{{ osVersionText }}</span></div>
-          <div class="row">
-            <span class="k">{{ t('节点 ID', 'ID') }}</span>
-            <span class="v">{{ node.id }}<button class="copy" @click="copy(String(node.id))">{{ t('复制', 'Copy') }}</button></span>
-          </div>
-          <div class="row"><span class="k">{{ t('Tailscale 版本', 'Tailscale version') }}</span><span class="v">{{ node.Client || '-' }}</span></div>
-          <div class="row">
-            <span class="k">{{ t('到期时间', 'Key expiry') }}</span>
-            <span class="v">
-              {{ node.expiry || t('永不过期', 'No expiry') }}
-              <button v-if="isManager()" class="copy" @click="openExpireDlg">{{ t('修改', 'Edit') }}</button>
-            </span>
-          </div>
-        </div>
-      </div>
+        </el-tab-pane>
 
-      <div class="section">
-        <div class="section-title">{{ t('地址', 'Addresses') }}</div>
-        <div class="rows">
-          <div class="row">
-            <span class="k">Tailscale IPv4</span>
-            <span class="v">{{ node.ipv4 || '-' }}<button v-if="node.ipv4" class="copy" @click="copy(node.ipv4)">{{ t('复制', 'Copy') }}</button></span>
+        <el-tab-pane :label="t('地址', 'Addresses')" name="address">
+          <div class="rows">
+            <div class="row">
+              <span class="k">Tailscale IPv4</span>
+              <span class="v">{{ node.ipv4 || '-' }}<button v-if="node.ipv4" class="copy" @click="copy(node.ipv4)">{{ t('复制', 'Copy') }}</button></span>
+            </div>
+            <div class="row">
+              <span class="k">Tailscale IPv6</span>
+              <span class="v">{{ node.ipv6 || '-' }}<button v-if="node.ipv6" class="copy" @click="copy(node.ipv6)">{{ t('复制', 'Copy') }}</button></span>
+            </div>
+            <div class="row">
+              <span class="k">{{ t('短域名', 'Short domain') }}</span>
+              <span class="v">{{ node.shortDomain || '-' }}<button v-if="node.shortDomain" class="copy" @click="copy(node.shortDomain)">{{ t('复制', 'Copy') }}</button></span>
+            </div>
+            <div class="row">
+              <span class="k">{{ t('完整域名', 'Full domain') }}</span>
+              <span class="v">{{ node.fqdn || '-' }}<button v-if="node.fqdn" class="copy" @click="copy(node.fqdn)">{{ t('复制', 'Copy') }}</button></span>
+            </div>
           </div>
-          <div class="row">
-            <span class="k">Tailscale IPv6</span>
-            <span class="v">{{ node.ipv6 || '-' }}<button v-if="node.ipv6" class="copy" @click="copy(node.ipv6)">{{ t('复制', 'Copy') }}</button></span>
-          </div>
-          <div class="row">
-            <span class="k">{{ t('短域名', 'Short domain') }}</span>
-            <span class="v">{{ node.shortDomain || '-' }}<button v-if="node.shortDomain" class="copy" @click="copy(node.shortDomain)">{{ t('复制', 'Copy') }}</button></span>
-          </div>
-          <div class="row">
-            <span class="k">{{ t('完整域名', 'Full domain') }}</span>
-            <span class="v">{{ node.fqdn || '-' }}<button v-if="node.fqdn" class="copy" @click="copy(node.fqdn)">{{ t('复制', 'Copy') }}</button></span>
-          </div>
-        </div>
-      </div>
+        </el-tab-pane>
 
-      <div v-if="(node.tags && node.tags.length) || node.Routes" class="section">
-        <div class="section-title">{{ t('标签与路由', 'Tags & routes') }}</div>
-        <div class="rows">
-          <div v-if="node.tags && node.tags.length" class="row">
-            <span class="k">{{ t('标签', 'Tags') }}</span>
-            <span class="v"><el-tag v-for="tag in node.tags" :key="tag" size="small" style="margin-right: 6px">{{ tag }}</el-tag></span>
+        <el-tab-pane v-if="(node.tags && node.tags.length) || node.Routes" :label="t('标签与路由', 'Tags & routes')" name="routes">
+          <div class="rows">
+            <div v-if="node.tags && node.tags.length" class="row">
+              <span class="k">{{ t('标签', 'Tags') }}</span>
+              <span class="v"><el-tag v-for="tag in node.tags" :key="tag" size="small" style="margin-right: 6px">{{ tag }}</el-tag></span>
+            </div>
+            <div v-if="node.Routes" class="row"><span class="k">{{ t('已批准路由', 'Approved routes') }}</span><span class="v">{{ node.Routes }}</span></div>
           </div>
-          <div v-if="node.Routes" class="row"><span class="k">{{ t('已批准路由', 'Approved routes') }}</span><span class="v">{{ node.Routes }}</span></div>
-        </div>
-      </div>
+        </el-tab-pane>
 
-      <div v-if="hasConnectivity" class="section">
-        <div class="section-title">{{ t('连通性', 'Connectivity') }}</div>
-        <div class="rows">
-          <div v-if="node.endpoints && node.endpoints.length" class="row">
-            <span class="k">Endpoints</span>
-            <span class="v">
-              <span v-for="ep in node.endpoints" :key="ep" class="ep">{{ ep }}</span>
-              <button class="copy" @click="copy(node.endpoints.join('\n'))">{{ t('复制', 'Copy') }}</button>
-            </span>
+        <el-tab-pane v-if="hasConnectivity" :label="t('连通性', 'Connectivity')" name="connectivity">
+          <div class="rows">
+            <div v-if="node.endpoints && node.endpoints.length" class="row">
+              <span class="k">Endpoints</span>
+              <span class="v">
+                <span v-for="ep in node.endpoints" :key="ep" class="ep">{{ ep }}</span>
+                <button class="copy" @click="copy(node.endpoints.join('\n'))">{{ t('复制', 'Copy') }}</button>
+              </span>
+            </div>
+            <div v-if="hasNetInfo" class="row"><span class="k">{{ t('首选 DERP', 'Preferred DERP') }}</span><span class="v">{{ netInfo.preferredDerp ? netInfo.preferredDerp : '-' }}</span></div>
+            <div v-if="hasNetInfo && netInfo.linkType" class="row"><span class="k">{{ t('链路类型', 'Link type') }}</span><span class="v">{{ netInfo.linkType }}</span></div>
+            <div v-if="hasNetInfo" class="row"><span class="k">{{ t('NAT 映射随目标变化', 'NAT mapping varies') }}</span><span class="v">{{ tri(netInfo.mappingVariesByDestIP) }}</span></div>
+            <div v-if="hasNetInfo" class="row"><span class="k">{{ t('IPv6 可用', 'IPv6 works') }}</span><span class="v">{{ tri(netInfo.workingIPv6) }}</span></div>
+            <div v-if="hasNetInfo" class="row"><span class="k">{{ t('UDP 可用', 'UDP works') }}</span><span class="v">{{ tri(netInfo.workingUDP) }}</span></div>
+            <div v-if="hasNetInfo" class="row"><span class="k">{{ t('端口映射', 'Port mapping') }}</span><span class="v">{{ netInfo.havePortMap ? t('已建立', 'Active') : t('无', 'None') }}</span></div>
+            <div v-if="hasNetInfo" class="row"><span class="k">UPnP / NAT-PMP / PCP</span><span class="v">{{ [tri(netInfo.upnp), tri(netInfo.pmp), tri(netInfo.pcp)].join(' / ') }}</span></div>
+            <div v-if="hasNetInfo && netInfo.firewallMode" class="row"><span class="k">{{ t('防火墙模式', 'Firewall mode') }}</span><span class="v">{{ netInfo.firewallMode }}</span></div>
           </div>
-          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('首选 DERP', 'Preferred DERP') }}</span><span class="v">{{ netInfo.preferredDerp ? netInfo.preferredDerp : '-' }}</span></div>
-          <div v-if="hasNetInfo && netInfo.linkType" class="row"><span class="k">{{ t('链路类型', 'Link type') }}</span><span class="v">{{ netInfo.linkType }}</span></div>
-          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('NAT 映射随目标变化', 'NAT mapping varies') }}</span><span class="v">{{ tri(netInfo.mappingVariesByDestIP) }}</span></div>
-          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('IPv6 可用', 'IPv6 works') }}</span><span class="v">{{ tri(netInfo.workingIPv6) }}</span></div>
-          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('UDP 可用', 'UDP works') }}</span><span class="v">{{ tri(netInfo.workingUDP) }}</span></div>
-          <div v-if="hasNetInfo" class="row"><span class="k">{{ t('端口映射', 'Port mapping') }}</span><span class="v">{{ netInfo.havePortMap ? t('已建立', 'Active') : t('无', 'None') }}</span></div>
-          <div v-if="hasNetInfo" class="row"><span class="k">UPnP / NAT-PMP / PCP</span><span class="v">{{ [tri(netInfo.upnp), tri(netInfo.pmp), tri(netInfo.pcp)].join(' / ') }}</span></div>
-          <div v-if="hasNetInfo && netInfo.firewallMode" class="row"><span class="k">{{ t('防火墙模式', 'Firewall mode') }}</span><span class="v">{{ netInfo.firewallMode }}</span></div>
-        </div>
-      </div>
+        </el-tab-pane>
+      </el-tabs>
     </template>
 
     <el-empty v-else :description="t('节点不存在或无权查看', 'Node not found or no access')" :image-size="60" />
@@ -139,6 +137,7 @@ const props = defineProps({
 
 const node = ref(null)
 const loading = ref(true)
+const tab = ref('general')
 
 const osText = computed(() => {
   const n = node.value
@@ -234,7 +233,10 @@ async function copy(text) {
   }
 }
 
-watch(() => props.nodeId, load, { immediate: true })
+watch(() => props.nodeId, () => {
+  tab.value = 'general'
+  load()
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -245,8 +247,10 @@ watch(() => props.nodeId, load, { immediate: true })
 .device-status { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12.5px; margin-top: 3px; }
 .device-status .dot { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
 .device-status.on .dot { background: #22c55e; }
-.section { margin-top: 16px; }
-.section-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); margin-bottom: 12px; }
+.detail-tabs { margin-top: 8px; }
+.detail-tabs :deep(.el-tabs__header) { margin-bottom: 16px; }
+.detail-tabs :deep(.el-tabs__item) { padding: 0 14px; font-size: 13px; }
+.detail-tabs :deep(.el-tabs__item:first-child) { padding-left: 0; }
 .rows { display: flex; flex-direction: column; gap: 11px; }
 .row { display: flex; gap: 16px; align-items: flex-start; font-size: 13.5px; line-height: 1.6; }
 .row .k { width: 130px; flex: none; color: var(--text-3); }
