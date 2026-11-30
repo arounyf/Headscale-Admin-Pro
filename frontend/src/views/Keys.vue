@@ -2,9 +2,23 @@
   <div class="list-stack">
     <div class="page-card list-toolbar">
     <div class="page-header">
-      <div v-if="canSearch" style="display: flex; gap: 10px">
-        <el-input v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 260px" @keyup.enter="load(1)" @clear="load(1)" />
-        <el-button type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <el-input v-if="canSearch" v-model="search" :placeholder="t('请输入用户名搜索', 'Search by username')" clearable style="width: 230px" @keyup.enter="load(1)" @clear="load(1)" />
+        <el-button v-if="canSearch" type="primary" :icon="Search" @click="load(1)">{{ t('搜索', 'Search') }}</el-button>
+        <el-select v-model="filterExpire" clearable :placeholder="t('全部到期', 'Any expiry')" style="width: 130px" @change="load(1)">
+          <el-option :label="t('未过期', 'Active')" value="active" />
+          <el-option :label="t('已过期', 'Expired')" value="expired" />
+          <el-option :label="t('永不过期', 'Never expires')" value="none" />
+        </el-select>
+        <el-select v-model="filterReusable" clearable :placeholder="t('全部可复用', 'Any reusable')" style="width: 130px" @change="load(1)">
+          <el-option :label="t('可复用', 'Reusable')" value="yes" />
+          <el-option :label="t('一次性', 'Single use')" value="no" />
+        </el-select>
+        <el-select v-model="filterEphemeral" clearable :placeholder="t('全部节点类型', 'Any node type')" style="width: 140px" @change="load(1)">
+          <el-option :label="t('临时节点', 'Ephemeral')" value="yes" />
+          <el-option :label="t('持久节点', 'Persistent')" value="no" />
+        </el-select>
+        <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
       </div>
       <div style="display: flex; gap: 8px">
         <el-button type="primary" plain :icon="Plus" @click="openAdd">{{ t('新建', 'New') }}</el-button>
@@ -99,7 +113,18 @@ const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
 const search = ref('')
+const filterExpire = ref('')
+const filterReusable = ref('')
+const filterEphemeral = ref('')
+const hasFilters = computed(() => !!(filterExpire.value || filterReusable.value || filterEphemeral.value))
 const loading = ref(false)
+
+function resetFilters() {
+  filterExpire.value = ''
+  filterReusable.value = ''
+  filterEphemeral.value = ''
+  load(1)
+}
 // 默认排序由后端决定（未过期 → 永不过期 → 已过期）；点列头才带 sort/order
 const sortKey = ref('')
 const sortOrder = ref('')
@@ -151,6 +176,9 @@ async function load(p) {
       page: page.value,
       limit: limit.value,
       search_name: search.value,
+      filter_expire: filterExpire.value,
+      filter_reusable: filterReusable.value,
+      filter_ephemeral: filterEphemeral.value,
       sort: sortKey.value,
       order: sortOrder.value,
     })

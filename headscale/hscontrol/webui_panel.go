@@ -1648,6 +1648,8 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows := make([]map[string]any, 0, len(resp.GetPreAuthKeys()))
+	q := r.URL.Query()
+	nowUnix := time.Now().Unix()
 
 	for _, k := range resp.GetPreAuthKeys() {
 		// tagged key 的 user 为空，原面板只给管理员看
@@ -1657,7 +1659,7 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 		if !ctx.showUser(uint(k.GetUser().GetId())) {
 			continue
 		}
-		if search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search_name"))); search != "" &&
+		if search := strings.ToLower(strings.TrimSpace(q.Get("search_name"))); search != "" &&
 			!strings.Contains(strings.ToLower(k.GetUser().GetName()), search) {
 			continue
 		}
@@ -1665,6 +1667,43 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 		expUnix := int64(0)
 		if k.GetExpiration() != nil {
 			expUnix = k.GetExpiration().AsTime().Unix()
+		}
+
+		switch q.Get("filter_expire") {
+		case "active":
+			if expUnix != 0 && expUnix <= nowUnix {
+				continue
+			}
+		case "expired":
+			if expUnix == 0 || expUnix > nowUnix {
+				continue
+			}
+		case "none":
+			if expUnix != 0 {
+				continue
+			}
+		}
+
+		switch q.Get("filter_reusable") {
+		case "yes":
+			if !k.GetReusable() {
+				continue
+			}
+		case "no":
+			if k.GetReusable() {
+				continue
+			}
+		}
+
+		switch q.Get("filter_ephemeral") {
+		case "yes":
+			if !k.GetEphemeral() {
+				continue
+			}
+		case "no":
+			if k.GetEphemeral() {
+				continue
+			}
 		}
 
 		rows = append(rows, map[string]any{
@@ -1683,7 +1722,6 @@ func (h *Headscale) PanelPreAuthKeys(w http.ResponseWriter, r *http.Request) {
 
 	// 到期时间分组：0=未过期，1=永不过期，2=已过期。
 	// 默认把有效的排前面；有效组内越快到期越靠前，已过期组内最近过期的靠前。
-	nowUnix := time.Now().Unix()
 	keyRank := func(row map[string]any) int {
 		exp, _ := row["_expUnix"].(int64)
 		switch {
