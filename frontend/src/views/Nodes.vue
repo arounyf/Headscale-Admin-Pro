@@ -23,17 +23,18 @@
             <el-option :label="t('无路由', 'No route')" value="none" />
           </el-select>
           <el-button v-if="hasFilters" link @click="resetFilters">{{ t('重置', 'Reset') }}</el-button>
-          <el-button
-            class="version-tip-btn"
-            :type="versionTipOpen ? 'warning' : 'info'"
-            plain
-            :icon="WarningFilled"
-            :title="versionTipText"
-            @click="versionTipOpen = !versionTipOpen"
-          >{{ t('版本提醒', 'Version notice') }}</el-button>
         </template>
       </div>
       <div class="toolbar-right">
+        <el-button
+          v-if="canSearch"
+          class="version-tip-btn"
+          :type="versionTipOpen ? 'warning' : 'info'"
+          plain
+          :icon="WarningFilled"
+          :title="versionTipText"
+          @click="versionTipOpen = !versionTipOpen"
+        >{{ t('版本提醒', 'Version notice') }}</el-button>
         <el-button type="primary" plain :icon="Plus" @click="registerDlg = true">{{ t('添加节点', 'Add node') }}</el-button>
         <el-button :icon="Refresh" @click="load()">{{ t('刷新', 'Refresh') }}</el-button>
       </div>
@@ -347,6 +348,9 @@ onMounted(() => {
 
 <style scoped>
 .page-header { flex-wrap: wrap; row-gap: 10px; }
+/* 筛选很多，固定两行：第一行搜索与筛选，第二行操作按钮，避免挤成一行 */
+.list-toolbar .toolbar-left { flex: 1 1 100%; }
+.list-toolbar .toolbar-right { flex: 1 1 100%; justify-content: flex-start; }
 .edit-tip { color: var(--warn); font-size: 12px; line-height: 1.5; margin-top: 6px; }
 .version-hint {
   display: flex;
