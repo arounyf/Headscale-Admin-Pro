@@ -44,23 +44,23 @@
           </div>
           <div class="live-tools">
             <el-radio-group v-model="liveRange" size="small" @change="onRangeChange">
-              <el-radio-button value="10m">{{ t('10 分钟', '10 min') }}</el-radio-button>
+              <el-radio-button value="30m">{{ t('30 分钟', '30 min') }}</el-radio-button>
               <el-radio-button value="1h">{{ t('60 分钟', '60 min') }}</el-radio-button>
               <el-radio-button value="24h">{{ t('24 小时', '24 hours') }}</el-radio-button>
               <el-radio-button value="7d">{{ t('7 天', '7 days') }}</el-radio-button>
             </el-radio-group>
-            <span class="live-pill"><span class="pulse"></span>{{ liveRange === '10m' ? t('实时', 'Live') : t('采样', 'Sampled') }}</span>
+            <span class="live-pill"><span class="pulse"></span>{{ liveRange === '30m' ? t('实时', 'Live') : t('采样', 'Sampled') }}</span>
           </div>
         </div>
         <div class="traffic-legend">
           <span><i class="dot" style="background: #5d87ff"></i>{{ t('发送', 'Sent') }} <b style="color: #5d87ff">{{ fmtSpeed(live.sent_speed) }}</b></span>
           <span><i class="dot" style="background: #38c0fc"></i>{{ t('接收', 'Received') }} <b style="color: #38c0fc">{{ fmtSpeed(live.recv_speed) }}</b></span>
-          <span class="legend-note">{{ liveRange === '10m' ? t('最近 10 分钟 · 每 2 秒刷新', 'Last 10 minutes · refreshed every 2s') : t('按每分钟采样 · 每分钟刷新', 'Sampled every minute · refreshed every minute') }}</span>
+          <span class="legend-note">{{ liveRange === '30m' ? t('最近 30 分钟 · 每 2 秒刷新', 'Last 30 minutes · refreshed every 2s') : t('按每分钟采样 · 每分钟刷新', 'Sampled every minute · refreshed every minute') }}</span>
         </div>
         <div class="chart-wrap">
           <div ref="chartEl" style="height: 300px"></div>
           <div v-if="emptyTraffic" class="chart-empty">
-            <el-empty :description="liveRange === '10m' ? t('等待流量采样…', 'Waiting for traffic samples…') : t('还没有足够的历史采样，等几分钟再看', 'Not enough history samples yet; check back in a few minutes')" :image-size="70" />
+            <el-empty :description="liveRange === '30m' ? t('等待流量采样…', 'Waiting for traffic samples…') : t('还没有足够的历史采样，等几分钟再看', 'Not enough history samples yet; check back in a few minutes')" :image-size="70" />
           </div>
         </div>
       </div>
@@ -129,7 +129,7 @@ const stats = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0, 
 const shown = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0 })
 const sys = ref({ cpu_usage: 0, memory_usage_percent: 0 })
 const live = ref({ sent_speed: 0, recv_speed: 0, iface: '' })
-const liveRange = ref('10m')
+const liveRange = ref('30m')
 const emptyTraffic = ref(false)
 const countdownText = ref('-')
 const headscaleVersion = ref('')
@@ -199,7 +199,7 @@ async function loadSys() {
 
 async function loadLive() {
   try {
-    const res = liveRange.value === '10m'
+    const res = liveRange.value === '30m'
       ? await api.netLive()
       : await api.netTraffic(liveRange.value)
     const data = res && res.data
@@ -292,13 +292,13 @@ function resize() {
   chart && chart.resize()
 }
 
-// 10 分钟区间用 2 秒实时采样；更长的区间读每分钟历史，没必要 2 秒拉一次。
+// 30 分钟区间用 2 秒实时采样；更长的区间读每分钟历史，没必要 2 秒拉一次。
 function scheduleTraffic() {
   clearTimeout(trafficTimer)
   trafficTimer = setTimeout(async () => {
     if (document.visibilityState === 'visible') await loadLive()
     scheduleTraffic()
-  }, liveRange.value === '10m' ? 2000 : 60000)
+  }, liveRange.value === '30m' ? 2000 : 60000)
 }
 
 async function onRangeChange() {

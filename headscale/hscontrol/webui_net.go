@@ -17,7 +17,7 @@ import (
 // 服务器网卡流量统计。
 //
 // 统计的是面向前端的宿主机网卡（host network 下就是实体网卡）。
-//   - 最近 10 分钟：每 2 秒采一次 /proc/net/dev，保留在内存里
+//   - 最近 30 分钟：每 2 秒采一次 /proc/net/dev，保留在内存里
 //   - 60 分钟 / 24 小时 / 7 天：每分钟落一行累计值，按区间分桶算平均速率
 //
 // 网卡在「设置 → 基础设置 → 流量网卡」里选择，留空表示按默认路由自动选。
@@ -25,7 +25,7 @@ import (
 const (
 	netHistoryPath  = "/var/lib/headscale/net-history.jsonl"
 	netLiveInterval = 2 * time.Second
-	netLiveWindow   = 10 * time.Minute
+	netLiveWindow   = 30 * time.Minute
 )
 
 type panelNetCounters struct {
