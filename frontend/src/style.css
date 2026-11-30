@@ -190,11 +190,14 @@ body {
 
 /* ===== 表格（无边框 + 紧凑） ===== */
 .el-table {
+  --el-table-bg-color: transparent;
   --el-table-tr-bg-color: transparent;
   --el-table-border-color: transparent;
   --el-table-header-bg-color: transparent;
   --el-table-header-text-color: var(--text-3);
-  --el-table-row-hover-bg-color: #f7f9ff;
+  /* 悬停是主题色的一层淡染，而不是写死的浅蓝/浅灰，压在卡片渐变上不产生色块 */
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--primary) 7%, transparent);
+  background-color: transparent;
   font-size: 13px;
 }
 .el-table th.el-table__cell {
@@ -721,8 +724,8 @@ html.dark .el-table th.el-table__cell {
   border-bottom-color: var(--border) !important;
 }
 html.dark .el-table .el-table__cell { border-bottom-color: var(--border) !important; }
-html.dark .el-table { --el-table-row-hover-bg-color: var(--surface-2); }
-html.dark .el-table__body tr:hover > td.el-table__cell { background-color: var(--surface-2); }
+html.dark .el-table { --el-table-row-hover-bg-color: color-mix(in srgb, var(--primary) 13%, transparent); }
+html.dark .el-table__body tr:hover > td.el-table__cell { background-color: color-mix(in srgb, var(--primary) 13%, transparent); }
 
 html.dark .el-input__wrapper,
 html.dark .el-select__wrapper,
