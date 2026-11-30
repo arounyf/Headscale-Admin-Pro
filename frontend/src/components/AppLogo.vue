@@ -40,13 +40,13 @@ const uid = 'logo' + Math.random().toString(36).slice(2, 8)
   display: block;
 }
 
-/* 渐变和圆点跟随主题色 */
-.app-logo .lg-start { stop-color: color-mix(in srgb, var(--primary) 62%, #ffffff); }
-.app-logo .lg-mid { stop-color: var(--primary); }
-.app-logo .lg-end { stop-color: var(--primary-2); }
-.app-logo .glow-start { stop-color: var(--accent-2); }
-.app-logo .glow-end { stop-color: var(--accent-2); }
-.app-logo .dot-core { fill: var(--primary-2); }
-.app-logo .dot-inner { fill: #dce6ff; }
-.app-logo .dot-accent { fill: var(--accent-2); }
+/* 渐变和圆点跟随主题色；具体色值由主题变量给，极简可以单独保留彩色 */
+.app-logo .lg-start { stop-color: var(--logo-start); }
+.app-logo .lg-mid { stop-color: var(--logo-mid); }
+.app-logo .lg-end { stop-color: var(--logo-end); }
+.app-logo .glow-start { stop-color: var(--logo-glow); }
+.app-logo .glow-end { stop-color: var(--logo-glow); }
+.app-logo .dot-core { fill: var(--logo-dot); }
+.app-logo .dot-inner { fill: var(--logo-dot-inner); }
+.app-logo .dot-accent { fill: var(--logo-accent); }
 </style>

@@ -50,6 +50,15 @@
   --bg-glow-c: rgba(var(--primary-rgb), 0.09);
   --bg-dot: rgba(var(--primary-rgb), 0.06);
 
+  /* Logo 配色：默认跟随主题主色，主题可单独覆盖（极简就不跟着变黑） */
+  --logo-start: color-mix(in srgb, var(--primary) 62%, #ffffff);
+  --logo-mid: var(--primary);
+  --logo-end: var(--primary-2);
+  --logo-glow: var(--accent-2);
+  --logo-dot: var(--primary-2);
+  --logo-dot-inner: #dce6ff;
+  --logo-accent: var(--accent-2);
+
   --el-color-primary: #5d87ff;
   --el-color-primary-light-3: #86a7ff;
   --el-color-primary-light-5: #aebfff;
@@ -931,6 +940,14 @@ html[data-ui='minimal'] {
   --bg-glow-b: transparent;
   --bg-glow-c: transparent;
   --bg-dot: transparent;
+  /* 界面保持无彩色，logo 单独保留一块彩色，避免整体全黑白 */
+  --logo-start: #7aa5ff;
+  --logo-mid: #3b82f6;
+  --logo-end: #6d4aff;
+  --logo-glow: #8b5cf6;
+  --logo-dot: #4f46e5;
+  --logo-dot-inner: #dbeafe;
+  --logo-accent: #8b5cf6;
 }
 html[data-ui='minimal'] .page-card,
 html[data-ui='minimal'] .stat-card { box-shadow: none; }

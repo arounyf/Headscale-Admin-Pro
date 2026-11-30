@@ -315,7 +315,7 @@ async function onUserCommand(cmd) {
   border-radius: 11px;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 8px 18px -6px rgba(var(--primary-rgb), 0.45);
+    0 8px 18px -6px color-mix(in srgb, var(--logo-mid) 45%, transparent);
 }
 .brand-name { color: var(--text); font-size: 14.5px; font-weight: 650; }
 .brand-sub { color: var(--text-3); font-size: 11px; margin-top: 1px; }
