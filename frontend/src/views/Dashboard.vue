@@ -39,20 +39,28 @@
       <div class="page-card">
         <div class="page-header">
           <div>
-            <span class="page-title">{{ t('服务器流量（实时）', 'Server traffic (live)') }}</span>
+            <span class="page-title">{{ t('服务器流量', 'Server traffic') }}</span>
             <div class="page-sub">{{ live.iface ? t('网卡 {iface}', 'Interface {iface}', { iface: live.iface }) : t('按默认路由自动选择网卡', 'Interface follows the default route') }}</div>
           </div>
-          <span class="live-pill"><span class="pulse"></span>{{ t('实时', 'Live') }}</span>
+          <div class="live-tools">
+            <el-radio-group v-model="liveRange" size="small" @change="onRangeChange">
+              <el-radio-button value="10m">{{ t('10 分钟', '10 min') }}</el-radio-button>
+              <el-radio-button value="1h">{{ t('60 分钟', '60 min') }}</el-radio-button>
+              <el-radio-button value="24h">{{ t('24 小时', '24 hours') }}</el-radio-button>
+              <el-radio-button value="7d">{{ t('7 天', '7 days') }}</el-radio-button>
+            </el-radio-group>
+            <span class="live-pill"><span class="pulse"></span>{{ liveRange === '10m' ? t('实时', 'Live') : t('采样', 'Sampled') }}</span>
+          </div>
         </div>
         <div class="traffic-legend">
           <span><i class="dot" style="background: #5d87ff"></i>{{ t('发送', 'Sent') }} <b style="color: #5d87ff">{{ fmtSpeed(live.sent_speed) }}</b></span>
           <span><i class="dot" style="background: #38c0fc"></i>{{ t('接收', 'Received') }} <b style="color: #38c0fc">{{ fmtSpeed(live.recv_speed) }}</b></span>
-          <span class="legend-note">{{ t('最近 3 分钟 · 每 2 秒刷新', 'Last 3 minutes · refreshed every 2s') }}</span>
+          <span class="legend-note">{{ liveRange === '10m' ? t('最近 10 分钟 · 每 2 秒刷新', 'Last 10 minutes · refreshed every 2s') : t('按每分钟采样 · 每分钟刷新', 'Sampled every minute · refreshed every minute') }}</span>
         </div>
         <div class="chart-wrap">
           <div ref="chartEl" style="height: 300px"></div>
           <div v-if="emptyTraffic" class="chart-empty">
-            <el-empty :description="t('等待流量采样…', 'Waiting for traffic samples…')" :image-size="70" />
+            <el-empty :description="liveRange === '10m' ? t('等待流量采样…', 'Waiting for traffic samples…') : t('还没有足够的历史采样，等几分钟再看', 'Not enough history samples yet; check back in a few minutes')" :image-size="70" />
           </div>
         </div>
       </div>
@@ -121,6 +129,7 @@ const stats = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0, 
 const shown = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0 })
 const sys = ref({ cpu_usage: 0, memory_usage_percent: 0 })
 const live = ref({ sent_speed: 0, recv_speed: 0, iface: '' })
+const liveRange = ref('10m')
 const emptyTraffic = ref(false)
 const countdownText = ref('-')
 const headscaleVersion = ref('')
@@ -190,7 +199,9 @@ async function loadSys() {
 
 async function loadLive() {
   try {
-    const res = await api.netLive()
+    const res = liveRange.value === '10m'
+      ? await api.netLive()
+      : await api.netTraffic(liveRange.value)
     const data = res && res.data
     const hasData = ok(res) && data && data.labels && data.labels.length
 
@@ -281,16 +292,30 @@ function resize() {
   chart && chart.resize()
 }
 
+// 10 分钟区间用 2 秒实时采样；更长的区间读每分钟历史，没必要 2 秒拉一次。
+function scheduleTraffic() {
+  clearTimeout(trafficTimer)
+  trafficTimer = setTimeout(async () => {
+    if (document.visibilityState === 'visible') await loadLive()
+    scheduleTraffic()
+  }, liveRange.value === '10m' ? 2000 : 60000)
+}
+
+async function onRangeChange() {
+  await loadLive()
+  scheduleTraffic()
+}
+
 onMounted(async () => {
   await Promise.all([loadStats(), loadSys(), loadLive()])
   timer = setInterval(() => { loadSys(); updateCountdown() }, 3000)
-  trafficTimer = setInterval(() => { if (document.visibilityState === 'visible') loadLive() }, 2000)
+  scheduleTraffic()
   window.addEventListener('resize', resize)
 })
 
 onBeforeUnmount(() => {
   clearInterval(timer)
-  clearInterval(trafficTimer)
+  clearTimeout(trafficTimer)
   window.removeEventListener('resize', resize)
   chart && chart.dispose()
 })
@@ -389,6 +414,7 @@ onBeforeUnmount(() => {
 .q-title { font-size: 13.5px; color: var(--text); font-weight: 500; }
 .q-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 
+.live-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .live-pill {
   display: flex;
   align-items: center;
