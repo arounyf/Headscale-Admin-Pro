@@ -44,7 +44,7 @@
     0 16px 32px -20px rgba(var(--primary-rgb), 0.22),
     0 20px 44px -34px var(--ambient);
   --well-shadow: inset 0 2px 4px var(--well-lo), inset 0 0 0 1px var(--field-edge);
-  --table-head-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 58%, #ffffff), var(--surface-2));
+  --table-head-bg: linear-gradient(180deg, rgba(var(--primary-rgb), 0.035), rgba(var(--primary-rgb), 0.075));
   --bg-glow-a: rgba(var(--primary-rgb), 0.16);
   --bg-glow-b: rgba(var(--accent-2-rgb), 0.13);
   --bg-glow-c: rgba(var(--primary-rgb), 0.09);
@@ -102,7 +102,7 @@ html.dark {
     0 18px 34px -20px rgba(var(--primary-rgb), 0.28),
     0 22px 44px -30px var(--ambient);
   --well-shadow: inset 0 2px 6px var(--well-lo), inset 0 0 0 1px var(--field-edge);
-  --table-head-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 92%, #ffffff), var(--surface-2));
+  --table-head-bg: linear-gradient(180deg, rgba(var(--primary-rgb), 0.07), rgba(var(--primary-rgb), 0.12));
   --bg-glow-a: rgba(var(--primary-rgb), 0.22);
   --bg-glow-b: rgba(var(--accent-2-rgb), 0.16);
   --bg-glow-c: rgba(var(--primary-rgb), 0.12);
@@ -935,7 +935,7 @@ html[data-ui='minimal'] {
   --edge-top: var(--border);
   --edge-bottom: var(--border);
   --well-shadow: 0 0 0 1px var(--border) inset;
-  --table-head-bg: var(--surface-2);
+  --table-head-bg: transparent;
   --bg-glow-a: transparent;
   --bg-glow-b: transparent;
   --bg-glow-c: transparent;
