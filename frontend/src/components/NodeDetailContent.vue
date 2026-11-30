@@ -18,9 +18,25 @@
         </div>
       </div>
 
-      <el-tabs v-model="tab" class="detail-tabs">
-        <el-tab-pane :label="t('常规', 'General')" name="general">
-          <div class="rows">
+      <div class="detail-menu" role="tablist">
+        <button
+          v-for="item in detailTabs"
+          :key="item.name"
+          type="button"
+          class="detail-menu-item"
+          :class="{ active: tab === item.name }"
+          role="tab"
+          :aria-selected="tab === item.name"
+          @click="tab = item.name"
+        >
+          <el-icon><component :is="item.icon" /></el-icon>
+          <span>{{ item.label }}</span>
+        </button>
+      </div>
+
+      <transition name="pane" mode="out-in">
+        <div :key="tab" class="detail-pane">
+          <div v-if="tab === 'general'" class="rows">
             <div class="row"><span class="k">{{ t('所属用户', 'Managed by') }}</span><span class="v">{{ node.userName || '-' }}</span></div>
             <div class="row"><span class="k">{{ t('注册时间', 'Registered') }}</span><span class="v">{{ node.createdAt || '-' }}</span></div>
             <div class="row">
@@ -42,10 +58,8 @@
               </span>
             </div>
           </div>
-        </el-tab-pane>
 
-        <el-tab-pane :label="t('地址', 'Addresses')" name="address">
-          <div class="rows">
+          <div v-else-if="tab === 'address'" class="rows">
             <div class="row">
               <span class="k">Tailscale IPv4</span>
               <span class="v">{{ node.ipv4 || '-' }}<button v-if="node.ipv4" class="copy" @click="copy(node.ipv4)">{{ t('复制', 'Copy') }}</button></span>
@@ -63,20 +77,16 @@
               <span class="v">{{ node.fqdn || '-' }}<button v-if="node.fqdn" class="copy" @click="copy(node.fqdn)">{{ t('复制', 'Copy') }}</button></span>
             </div>
           </div>
-        </el-tab-pane>
 
-        <el-tab-pane v-if="(node.tags && node.tags.length) || node.Routes" :label="t('标签与路由', 'Tags & routes')" name="routes">
-          <div class="rows">
+          <div v-else-if="tab === 'routes'" class="rows">
             <div v-if="node.tags && node.tags.length" class="row">
               <span class="k">{{ t('标签', 'Tags') }}</span>
               <span class="v"><el-tag v-for="tag in node.tags" :key="tag" size="small" style="margin-right: 6px">{{ tag }}</el-tag></span>
             </div>
             <div v-if="node.Routes" class="row"><span class="k">{{ t('已批准路由', 'Approved routes') }}</span><span class="v">{{ node.Routes }}</span></div>
           </div>
-        </el-tab-pane>
 
-        <el-tab-pane v-if="hasConnectivity" :label="t('连通性', 'Connectivity')" name="connectivity">
-          <div class="rows">
+          <div v-else-if="tab === 'connectivity'" class="rows">
             <div v-if="node.endpoints && node.endpoints.length" class="row">
               <span class="k">Endpoints</span>
               <span class="v">
@@ -93,8 +103,8 @@
             <div v-if="hasNetInfo" class="row"><span class="k">UPnP / NAT-PMP / PCP</span><span class="v">{{ [tri(netInfo.upnp), tri(netInfo.pmp), tri(netInfo.pcp)].join(' / ') }}</span></div>
             <div v-if="hasNetInfo && netInfo.firewallMode" class="row"><span class="k">{{ t('防火墙模式', 'Firewall mode') }}</span><span class="v">{{ netInfo.firewallMode }}</span></div>
           </div>
-        </el-tab-pane>
-      </el-tabs>
+        </div>
+      </transition>
     </template>
 
     <el-empty v-else :description="t('节点不存在或无权查看', 'Node not found or no access')" :image-size="60" />
@@ -127,6 +137,7 @@
 <script setup>
 import { ElMessage } from 'element-plus/es/components/message/index'
 import { computed, ref, watch } from 'vue'
+import { Connection, Link, Monitor, PriceTag } from '@element-plus/icons-vue'
 import api, { ok } from '../api'
 import { t, apiMsg } from '../i18n'
 import { isManager } from '../store'
@@ -159,6 +170,17 @@ const osVersionText = computed(() => {
 const netInfo = computed(() => node.value?.netInfo || {})
 const hasNetInfo = computed(() => Object.keys(netInfo.value).length > 0)
 const hasConnectivity = computed(() => hasNetInfo.value || (node.value?.endpoints?.length > 0))
+const hasRoutes = computed(() => !!(node.value?.tags?.length || node.value?.Routes))
+
+const detailTabs = computed(() => {
+  const items = [
+    { name: 'general', label: t('常规', 'General'), icon: Monitor },
+    { name: 'address', label: t('地址', 'Addresses'), icon: Link },
+  ]
+  if (hasRoutes.value) items.push({ name: 'routes', label: t('标签与路由', 'Tags & routes'), icon: PriceTag })
+  if (hasConnectivity.value) items.push({ name: 'connectivity', label: t('连通性', 'Connectivity'), icon: Connection })
+  return items
+})
 
 function tri(value) {
   if (value === 'true') return t('是', 'Yes')
@@ -247,10 +269,47 @@ watch(() => props.nodeId, () => {
 .device-status { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12.5px; margin-top: 3px; }
 .device-status .dot { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
 .device-status.on .dot { background: #22c55e; }
-.detail-tabs { margin-top: 8px; }
-.detail-tabs :deep(.el-tabs__header) { margin-bottom: 16px; }
-.detail-tabs :deep(.el-tabs__item) { padding: 0 14px; font-size: 13px; }
-.detail-tabs :deep(.el-tabs__item:first-child) { padding-left: 0; }
+.detail-menu {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  margin: 12px 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.detail-menu::-webkit-scrollbar { display: none; }
+.detail-menu-item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.detail-menu-item .el-icon { font-size: 14px; }
+.detail-menu-item:hover { color: var(--text); background: color-mix(in srgb, var(--surface) 65%, transparent); }
+.detail-menu-item.active {
+  color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 21, 41, 0.08), 0 4px 12px rgba(0, 21, 41, 0.05);
+}
+html.dark .detail-menu-item.active { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.detail-pane { min-height: 240px; }
+.pane-enter-active, .pane-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
+.pane-enter-from { opacity: 0; transform: translateY(5px); }
+.pane-leave-to { opacity: 0; transform: translateY(-5px); }
 .rows { display: flex; flex-direction: column; gap: 11px; }
 .row { display: flex; gap: 16px; align-items: flex-start; font-size: 13.5px; line-height: 1.6; }
 .row .k { width: 130px; flex: none; color: var(--text-3); }
@@ -261,6 +320,9 @@ watch(() => props.nodeId, () => {
 .expire-modes { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .expire-tip { margin-top: 12px; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 600px) {
+  .detail-menu { margin: 10px 0 14px; }
+  .detail-menu-item { height: 28px; padding: 0 10px; font-size: 12px; }
+  .detail-pane { min-height: 0; }
   .row { flex-direction: column; gap: 2px; }
   .row .k { width: auto; }
 }
