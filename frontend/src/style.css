@@ -12,6 +12,7 @@
   --primary-2: #4570ea;
   --primary-rgb: 93, 135, 255;
   --accent-2: #8b6bff;
+  --accent-2-rgb: 139, 107, 255;
   --success: #67c23a;
   --danger: #f56c6c;
   --warn: #e6a23c;
@@ -19,6 +20,35 @@
   --radius-sm: 10px;
   --shadow-sm: 0 1px 4px rgba(0, 21, 41, 0.04);
   --shadow-md: 0 6px 24px rgba(0, 21, 41, 0.06);
+
+  /* ===== 拟物化材质 =====
+     卡片/顶栏不再是纯色块：顶部带一点主色反光，底部压一点背景色，
+     边缘有 1px 高光，落影分两层（贴地的一层 + 远处一层）。
+     凹陷面（输入框）反过来用内阴影。所有颜色都从主题变量推导，
+     换主题时材质跟着变，不用逐个主题写一遍。 */
+  --surface-top: color-mix(in srgb, var(--surface) 90%, var(--primary));
+  --surface-bottom: color-mix(in srgb, var(--surface) 95%, var(--bg));
+  --panel-grad: linear-gradient(180deg, var(--surface-top), var(--surface) 44%, var(--surface-bottom));
+  --raise-hi: rgba(255, 255, 255, 0.92);
+  --raise-lo: rgba(21, 33, 58, 0.05);
+  --ambient: rgba(21, 33, 58, 0.12);
+  --well-hi: rgba(255, 255, 255, 0.66);
+  --well-lo: rgba(21, 33, 58, 0.09);
+  --field-bg: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  --field-edge: #dde3ee;
+  --edge-top: color-mix(in srgb, var(--border) 52%, #ffffff);
+  --edge-bottom: color-mix(in srgb, var(--border) 76%, var(--text-3));
+  --raise-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    0 1px 2px var(--raise-lo),
+    0 16px 32px -20px rgba(var(--primary-rgb), 0.22),
+    0 20px 44px -34px var(--ambient);
+  --well-shadow: inset 0 2px 4px var(--well-lo), inset 0 0 0 1px var(--field-edge);
+  --table-head-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 58%, #ffffff), var(--surface-2));
+  --bg-glow-a: rgba(var(--primary-rgb), 0.16);
+  --bg-glow-b: rgba(var(--accent-2-rgb), 0.13);
+  --bg-glow-c: rgba(var(--primary-rgb), 0.09);
+  --bg-dot: rgba(var(--primary-rgb), 0.06);
 
   --el-color-primary: #5d87ff;
   --el-color-primary-light-3: #86a7ff;
@@ -43,6 +73,31 @@ html.dark {
   --border-2: #2b3646;
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  /* 暗色材质：高光收得很轻，靠深阴影和主色反光撑出体积 */
+  --surface-top: color-mix(in srgb, var(--surface) 90%, var(--primary));
+  --surface-bottom: color-mix(in srgb, var(--surface) 88%, var(--bg));
+  --panel-grad: linear-gradient(180deg, var(--surface-top), var(--surface) 46%, var(--surface-bottom));
+  --raise-hi: rgba(255, 255, 255, 0.075);
+  --raise-lo: rgba(0, 0, 0, 0.45);
+  --ambient: rgba(0, 0, 0, 0.62);
+  --well-hi: rgba(255, 255, 255, 0.04);
+  --well-lo: rgba(0, 0, 0, 0.5);
+  --field-bg: color-mix(in srgb, var(--surface) 86%, var(--bg));
+  --field-edge: var(--border-2);
+  --edge-top: color-mix(in srgb, var(--border) 86%, #ffffff);
+  --edge-bottom: color-mix(in srgb, var(--border) 68%, #000000);
+  --raise-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    0 1px 2px var(--raise-lo),
+    0 18px 34px -20px rgba(var(--primary-rgb), 0.28),
+    0 22px 44px -30px var(--ambient);
+  --well-shadow: inset 0 2px 6px var(--well-lo), inset 0 0 0 1px var(--field-edge);
+  --table-head-bg: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 92%, #ffffff), var(--surface-2));
+  --bg-glow-a: rgba(var(--primary-rgb), 0.22);
+  --bg-glow-b: rgba(var(--accent-2-rgb), 0.16);
+  --bg-glow-c: rgba(var(--primary-rgb), 0.12);
+  --bg-dot: rgba(var(--primary-rgb), 0.08);
 
   --el-bg-color: #151b26;
   --el-bg-color-overlay: #1a2230;
@@ -72,8 +127,16 @@ html, body, #app { height: 100%; margin: 0; }
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  background: var(--bg);
   color: var(--text);
+  /* 背景不再是单色：两团主色柔光 + 一团第二色柔光 + 细点阵，都随主题取色 */
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1100px 620px at 6% -12%, var(--bg-glow-a), transparent 62%),
+    radial-gradient(900px 560px at 102% -6%, var(--bg-glow-b), transparent 60%),
+    radial-gradient(1200px 720px at 50% 116%, var(--bg-glow-c), transparent 65%),
+    radial-gradient(var(--bg-dot) 1px, transparent 1.4px);
+  background-size: auto, auto, auto, 26px 26px;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -85,11 +148,13 @@ body {
 
 /* ===== 卡片 ===== */
 .page-card {
-  background: var(--surface);
+  background: var(--panel-grad);
   border-radius: var(--radius);
   padding: 22px 24px;
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(0, 21, 41, 0.03), 0 10px 30px rgba(0, 21, 41, 0.04);
+  border-top-color: var(--edge-top);
+  border-bottom-color: var(--edge-bottom);
+  box-shadow: var(--raise-shadow);
 }
 
 .page-header {
@@ -136,8 +201,9 @@ body {
   font-weight: 500;
   font-size: 12.5px;
   padding: 8px 0;
-  background: #fafbfc !important;
-  border-bottom: 1px solid #f0f2f5 !important;
+  background: var(--table-head-bg) !important;
+  border-bottom: 1px solid var(--border) !important;
+  box-shadow: inset 0 1px 0 var(--raise-hi);
 }
 .el-table td.el-table__cell { padding: 8px 0; }
 .el-table .el-table__cell { border-bottom: 1px solid #f4f5f8 !important; }
@@ -157,12 +223,46 @@ body {
   transition:
     transform 0.16s ease,
     box-shadow 0.18s ease,
+    filter 0.18s ease,
     background-color 0.18s ease,
     border-color 0.18s ease;
 }
-.el-button:not(.is-link):not(.is-text):not(.is-disabled):hover { transform: translateY(-1px); }
-.el-button:not(.is-link):not(.is-text):not(.is-disabled):active { transform: translateY(0) scale(0.97); }
-.el-button--primary { box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.25); }
+/* 实体按钮是一块凸起的键帽：顶部 1px 受光，底部贴地阴影，按下时凹进去 */
+.el-button:not(.is-link):not(.is-text) {
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 1px 2px var(--raise-lo);
+}
+.el-button:not(.is-link):not(.is-text):not(.is-disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.03);
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 7px 16px -9px var(--ambient);
+}
+.el-button:not(.is-link):not(.is-text):not(.is-disabled):active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.98);
+  box-shadow: inset 0 2px 4px var(--well-lo);
+}
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 78%, #ffffff),
+    var(--primary) 55%,
+    color-mix(in srgb, var(--primary) 88%, #000000)
+  );
+  border-color: color-mix(in srgb, var(--primary) 82%, #000000);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 7px 18px -8px rgba(var(--primary-rgb), 0.55);
+}
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):not(.is-disabled):hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 10px 22px -9px rgba(var(--primary-rgb), 0.62);
+}
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text):not(.is-disabled):active {
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
 .el-table__body td.el-table__cell { transition: background-color 0.18s ease; }
 
 /* ===== 输入框：浅底内描边，聚焦时白底 + 柔光环 ===== */
@@ -175,8 +275,8 @@ body {
 .el-select__wrapper,
 .el-input-number .el-input__wrapper {
   border-radius: 10px;
-  background-color: #fbfcfe;
-  box-shadow: 0 0 0 1px #e3e8f0 inset;
+  background-color: var(--field-bg);
+  box-shadow: var(--well-shadow);
   transition:
     transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1),
     box-shadow 0.2s cubic-bezier(0.2, 0.8, 0.3, 1),
@@ -192,19 +292,19 @@ body {
 .el-input__wrapper:hover,
 .el-select__wrapper:hover,
 .el-input-number .el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px #bfd0ff inset;
+  box-shadow: inset 0 2px 5px var(--well-lo), inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, var(--field-edge));
 }
 .el-input__wrapper:focus-within,
 .el-select__wrapper:focus-within,
 .el-input-number .el-input__wrapper:focus-within,
 .el-input__wrapper.is-focus,
 .el-select__wrapper.is-focused {
-  background-color: #fff;
+  background-color: color-mix(in srgb, var(--field-bg) 88%, #ffffff);
   transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(var(--primary-rgb), 0.1),
-    0 6px 16px rgba(var(--primary-rgb), 0.1);
+    0 8px 18px -10px rgba(var(--primary-rgb), 0.45);
 }
 .el-input__prefix,
 .el-input__suffix { transition: color 0.2s ease; }
@@ -214,8 +314,8 @@ body {
 .el-input__clear:hover { transform: scale(1.15); }
 .el-textarea__inner {
   border-radius: 10px;
-  background-color: #fbfcfe;
-  box-shadow: 0 0 0 1px #e3e8f0 inset;
+  background-color: var(--field-bg);
+  box-shadow: var(--well-shadow);
   padding: 9px 12px;
   font-size: 13.5px;
   line-height: 1.6;
@@ -223,18 +323,20 @@ body {
     box-shadow 0.2s cubic-bezier(0.2, 0.8, 0.3, 1),
     background-color 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
-.el-textarea__inner:hover { box-shadow: 0 0 0 1px #bfd0ff inset; }
+.el-textarea__inner:hover {
+  box-shadow: inset 0 2px 5px var(--well-lo), inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, var(--field-edge));
+}
 .el-textarea__inner:focus {
-  background-color: #fff;
+  background-color: color-mix(in srgb, var(--field-bg) 88%, #ffffff);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(var(--primary-rgb), 0.1),
-    0 6px 16px rgba(var(--primary-rgb), 0.1);
+    0 8px 18px -10px rgba(var(--primary-rgb), 0.45);
 }
 .el-input.is-disabled .el-input__wrapper,
 .el-textarea.is-disabled .el-textarea__inner {
-  background-color: #f5f7fa;
-  box-shadow: 0 0 0 1px #e8ecf2 inset;
+  background-color: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 .el-select-dropdown,
 .el-picker-panel { border-radius: 12px; }
@@ -254,6 +356,14 @@ body {
   max-height: calc(100vh - 64px);
   display: flex;
   flex-direction: column;
+  background: var(--panel-grad);
+  border: 1px solid var(--border);
+  border-top-color: var(--edge-top);
+  border-bottom-color: var(--edge-bottom);
+  box-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    0 2px 6px var(--raise-lo),
+    0 34px 80px -34px var(--ambient);
 }
 .el-dialog__header { padding: 20px 24px 8px; flex: none; }
 .el-dialog__body { padding: 12px 24px 8px; min-height: 0; overflow-y: auto; }
@@ -271,18 +381,26 @@ body {
 }
 
 .stat-card {
-  background: var(--surface);
+  background: var(--panel-grad);
   border-radius: var(--radius);
   padding: 20px 22px;
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  border-top-color: var(--edge-top);
+  border-bottom-color: var(--edge-bottom);
+  box-shadow: var(--raise-shadow);
   display: flex;
   align-items: center;
   gap: 16px;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 .stat-card { cursor: pointer; }
-.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    0 2px 3px var(--raise-lo),
+    0 24px 46px -22px rgba(var(--primary-rgb), 0.32);
+}
 
 .stat-icon {
   width: 48px;
@@ -294,6 +412,11 @@ body {
   color: #fff;
   font-size: 22px;
   flex-shrink: 0;
+  /* 图标块也做成凸起的实体：顶面受光、底部压暗、投下彩色阴影 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -10px 16px -12px rgba(0, 0, 0, 0.45),
+    0 8px 18px -10px rgba(21, 33, 58, 0.55);
 }
 
 .stat-card h3 {
@@ -575,10 +698,6 @@ body {
 /* 列表页两层卡片错开入场 */
 .list-stack > .page-card:nth-child(2) { animation-delay: 0.05s; }
 
-/* 按钮按下反馈 */
-.el-button:active { transform: translateY(1px); }
-.el-button { transition: transform 0.12s ease, box-shadow 0.18s ease, background-color 0.18s ease; }
-
 /* 列表页工具栏左右分组 */
 .toolbar-left, .toolbar-right {
   display: flex;
@@ -589,56 +708,58 @@ body {
 
 /* ===== 夜间模式细节 ===== */
 html.dark .el-table th.el-table__cell {
-  background: #1a2230 !important;
-  border-bottom-color: #232c3a !important;
+  background: var(--table-head-bg) !important;
+  border-bottom-color: var(--border) !important;
 }
-html.dark .el-table .el-table__cell { border-bottom-color: #1f2734 !important; }
-html.dark .el-table { --el-table-row-hover-bg-color: #1c2534; }
-html.dark .el-table__body tr:hover > td.el-table__cell { background-color: #1c2534; }
+html.dark .el-table .el-table__cell { border-bottom-color: var(--border) !important; }
+html.dark .el-table { --el-table-row-hover-bg-color: var(--surface-2); }
+html.dark .el-table__body tr:hover > td.el-table__cell { background-color: var(--surface-2); }
 
 html.dark .el-input__wrapper,
 html.dark .el-select__wrapper,
 html.dark .el-input-number .el-input__wrapper {
-  background-color: #111823;
-  box-shadow: 0 0 0 1px #2b3646 inset;
+  background-color: var(--field-bg);
+  box-shadow: var(--well-shadow);
 }
 html.dark .el-input__wrapper:hover,
 html.dark .el-select__wrapper:hover,
 html.dark .el-input-number .el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px #3a4a66 inset;
+  box-shadow: inset 0 2px 6px var(--well-lo), inset 0 0 0 1px color-mix(in srgb, var(--primary) 38%, var(--field-edge));
 }
 html.dark .el-input__wrapper:focus-within,
 html.dark .el-select__wrapper:focus-within,
 html.dark .el-input-number .el-input__wrapper:focus-within,
 html.dark .el-input__wrapper.is-focus,
 html.dark .el-select__wrapper.is-focused {
-  background-color: #0f1620;
+  background-color: color-mix(in srgb, var(--field-bg) 90%, #ffffff);
   transform: translateY(-1px);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(var(--primary-rgb), 0.18),
-    0 6px 16px rgba(0, 0, 0, 0.35);
+    0 8px 18px rgba(0, 0, 0, 0.4);
 }
 html.dark .el-textarea__inner {
-  background-color: #111823;
-  box-shadow: 0 0 0 1px #2b3646 inset;
+  background-color: var(--field-bg);
+  box-shadow: var(--well-shadow);
 }
-html.dark .el-textarea__inner:hover { box-shadow: 0 0 0 1px #3a4a66 inset; }
+html.dark .el-textarea__inner:hover {
+  box-shadow: inset 0 2px 6px var(--well-lo), inset 0 0 0 1px color-mix(in srgb, var(--primary) 38%, var(--field-edge));
+}
 html.dark .el-textarea__inner:focus {
-  background-color: #0f1620;
+  background-color: color-mix(in srgb, var(--field-bg) 90%, #ffffff);
   box-shadow:
     0 0 0 1px var(--primary) inset,
     0 0 0 4px rgba(var(--primary-rgb), 0.18),
-    0 6px 16px rgba(0, 0, 0, 0.35);
+    0 8px 18px rgba(0, 0, 0, 0.4);
 }
 html.dark .el-input__inner::placeholder,
 html.dark .el-textarea__inner::placeholder { color: #5f6b7e; }
 html.dark .el-input.is-disabled .el-input__wrapper,
 html.dark .el-textarea.is-disabled .el-textarea__inner {
-  background-color: #171e29;
-  box-shadow: 0 0 0 1px #262f3e inset;
+  background-color: color-mix(in srgb, var(--bg) 90%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--border);
 }
-html.dark .el-pagination .el-select__wrapper { background-color: #111823; }
+html.dark .el-pagination .el-select__wrapper { background-color: var(--field-bg); }
 
 html.dark .login-page { background: var(--bg); }
 html.dark .login-left {
@@ -656,8 +777,8 @@ html.dark .login-art {
 }
 html.dark .captcha-img { filter: brightness(0.92); }
 
-html.dark .el-dialog { background: var(--surface); }
-html.dark .el-message-box { background: var(--surface); }
+html.dark .el-dialog { background: var(--panel-grad); }
+html.dark .el-message-box { background: var(--panel-grad); }
 html.dark .el-select-dropdown,
 html.dark .el-picker-panel { border-color: var(--border); }
 
@@ -777,6 +898,27 @@ html[data-ui='minimal'] {
   --radius: 4px;
   --radius-sm: 3px;
   --el-border-radius-base: 2px;
+
+  /* 极简主题保持纯平：去掉打光、落影和背景光斑 */
+  --surface-top: var(--surface);
+  --surface-bottom: var(--surface);
+  --panel-grad: var(--surface);
+  --raise-hi: transparent;
+  --raise-lo: transparent;
+  --ambient: transparent;
+  --raise-shadow: none;
+  --well-hi: transparent;
+  --well-lo: rgba(15, 23, 42, 0.06);
+  --field-bg: #ffffff;
+  --field-edge: var(--border);
+  --edge-top: var(--border);
+  --edge-bottom: var(--border);
+  --well-shadow: 0 0 0 1px var(--border) inset;
+  --table-head-bg: var(--surface-2);
+  --bg-glow-a: transparent;
+  --bg-glow-b: transparent;
+  --bg-glow-c: transparent;
+  --bg-dot: transparent;
 }
 html[data-ui='minimal'] .page-card,
 html[data-ui='minimal'] .stat-card { box-shadow: none; }
@@ -838,9 +980,12 @@ html.dark[data-ui='neon'] {
   --el-mask-color: rgba(4, 7, 14, 0.75);
 }
 html.dark[data-ui='neon'] .nav-item.active {
-  background: rgba(34, 211, 238, 0.10);
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.06));
   color: #67e8f9;
-  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px rgba(34, 211, 238, 0.22),
+    0 4px 14px -6px rgba(34, 211, 238, 0.35);
 }
 html.dark[data-ui='neon'] .el-button--primary {
   box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
@@ -919,9 +1064,12 @@ html.dark[data-ui='forest'] {
   --el-mask-color: rgba(4, 10, 6, 0.75);
 }
 html.dark[data-ui='forest'] .nav-item.active {
-  background: rgba(52, 211, 153, 0.10);
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.16), rgba(52, 211, 153, 0.06));
   color: #6ee7b7;
-  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px rgba(52, 211, 153, 0.22),
+    0 4px 14px -6px rgba(52, 211, 153, 0.3);
 }
 
 html.dark[data-ui='midnight'] {
@@ -953,7 +1101,10 @@ html.dark[data-ui='midnight'] {
   --el-mask-color: rgba(6, 4, 12, 0.75);
 }
 html.dark[data-ui='midnight'] .nav-item.active {
-  background: rgba(167, 139, 250, 0.12);
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.18), rgba(167, 139, 250, 0.07));
   color: #c4b5fd;
-  box-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 0 1px rgba(167, 139, 250, 0.24),
+    0 4px 14px -6px rgba(167, 139, 250, 0.3);
 }

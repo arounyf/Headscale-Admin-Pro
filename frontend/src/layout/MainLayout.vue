@@ -291,8 +291,9 @@ async function onUserCommand(cmd) {
 .side {
   width: 232px;
   flex-shrink: 0;
-  background: var(--surface);
+  background: var(--panel-grad);
   border-right: 1px solid var(--border);
+  box-shadow: inset -1px 0 0 var(--raise-hi), 8px 0 26px -24px var(--ambient);
   display: flex;
   flex-direction: column;
   transition: width 0.22s ease;
@@ -312,7 +313,9 @@ async function onUserCommand(cmd) {
   height: 38px;
   flex-shrink: 0;
   border-radius: 11px;
-  box-shadow: 0 6px 16px rgba(93, 135, 255, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 8px 18px -6px rgba(var(--primary-rgb), 0.45);
 }
 .brand-name { color: var(--text); font-size: 14.5px; font-weight: 650; }
 .brand-sub { color: var(--text-3); font-size: 11px; margin-top: 1px; }
@@ -352,11 +355,23 @@ async function onUserCommand(cmd) {
   animation: nav-marker 0.22s ease forwards;
 }
 @keyframes nav-marker { to { height: 18px; } }
-.nav-item:hover { background: var(--surface-2); color: var(--text); }
+.nav-item:hover {
+  background: linear-gradient(180deg, var(--surface-2), color-mix(in srgb, var(--surface-2) 88%, var(--surface)));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--raise-hi);
+}
 .nav-item.active {
-  background: var(--el-color-primary-light-9);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 14%, var(--surface)),
+    color-mix(in srgb, var(--primary) 6%, var(--surface))
+  );
   color: var(--primary);
   font-weight: 500;
+  box-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    inset 0 0 0 1px rgba(var(--primary-rgb), 0.18),
+    0 4px 12px -6px rgba(var(--primary-rgb), 0.4);
 }
 .nav-ico { font-size: 17px; }
 .nav-text { font-size: 13.5px; }
@@ -370,8 +385,9 @@ async function onUserCommand(cmd) {
   align-items: center;
   justify-content: space-between;
   padding: 0 22px;
-  background: var(--surface);
+  background: var(--panel-grad);
   border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 12px 26px -24px var(--ambient);
 }
 .crumb { display: flex; align-items: center; gap: 12px; }
 .collapse-btn { font-size: 17px; color: var(--text-2); cursor: pointer; }
@@ -388,22 +404,31 @@ async function onUserCommand(cmd) {
   color: var(--text-2);
   transition: background 0.15s, color 0.15s;
 }
-.git-link:hover { background: var(--surface-2); color: var(--text); }
+.git-link:hover {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 3px 8px -5px var(--ambient);
+}
 .lang-btn {
   height: 32px;
   min-width: 34px;
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: var(--surface-2);
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
   color: var(--text-2);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, color 0.15s;
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 1px 2px var(--raise-lo);
+  transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.lang-btn:hover { border-color: var(--el-color-primary-light-5); color: var(--primary); }
+.lang-btn:hover {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--primary);
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 4px 10px -6px var(--ambient);
+}
 .git-link.github:hover { color: #24292f; }
 .git-link.gitee:hover { color: #c71d23; }
 .mode-toggle {
@@ -446,7 +471,12 @@ async function onUserCommand(cmd) {
   transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 .icon-btn svg { flex-shrink: 0; }
-.icon-btn:hover { background: var(--surface-2); color: var(--primary); transform: translateY(-1px); }
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--raise-hi), 0 3px 8px -5px var(--ambient);
+}
 .user-chip {
   display: flex;
   align-items: center;
@@ -461,7 +491,7 @@ async function onUserCommand(cmd) {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #5d87ff, #4570ea);
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
   color: #fff;
   font-size: 14px;
   font-weight: 600;
@@ -469,6 +499,9 @@ async function onUserCommand(cmd) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 14px -6px rgba(var(--primary-rgb), 0.55);
 }
 .user-name { font-size: 13.5px; color: var(--text); }
 .chev { font-size: 12px; color: var(--text-3); }
