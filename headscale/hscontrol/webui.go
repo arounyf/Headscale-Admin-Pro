@@ -1546,76 +1546,9 @@ func (h *Headscale) WebDerpLive(w http.ResponseWriter, r *http.Request) {
 
 // ---------- 用户分析汇总 ----------
 
-type userStatTrafficLine struct {
-	TS    int64                      `json:"ts"`
-	Users map[string]json.RawMessage `json:"users"`
-}
-
-// readUserTrafficDay 读一天的用户流量采样（每分钟一行，users 是当天累计）。
-// users 里新旧两种写法都有（{"sent":x,"recv":y} 和 [x,y]），统一留给
-// parseTrafficPair 处理，避免一行解析失败就把整分钟的样本丢掉。
-func readUserTrafficDay(path string) []userStatTrafficLine {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-
-	out := make([]userStatTrafficLine, 0, 1440)
-
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-
-	for scanner.Scan() {
-		var l userStatTrafficLine
-		if json.Unmarshal(scanner.Bytes(), &l) == nil {
-			out = append(out, l)
-		}
-	}
-
-	return out
-}
-
-func parseTrafficPair(raw json.RawMessage) derpPair {
-	var obj derpPair
-	if json.Unmarshal(raw, &obj) == nil {
-		return obj
-	}
-
-	var arr []uint64
-	if json.Unmarshal(raw, &arr) == nil && len(arr) == 2 {
-		return derpPair{Sent: arr[0], Recv: arr[1]}
-	}
-
-	return derpPair{}
-}
-
-// userTrafficTotal 按“正增量”累计当天流量。DERP 计数会随进程重启回退，
-// 直接拿首尾差值会把重启前那段漏掉，这里只在计数增长时累加。
-func userTrafficTotal(lines []userStatTrafficLine, name string) (uint64, uint64) {
-	var totalSent, totalRecv uint64
-
-	prev := derpPair{}
-	for i, l := range lines {
-		cur := parseTrafficPair(l.Users[name])
-		if i > 0 {
-			if cur.Sent >= prev.Sent {
-				totalSent += cur.Sent - prev.Sent
-			}
-			if cur.Recv >= prev.Recv {
-				totalRecv += cur.Recv - prev.Recv
-			}
-		}
-		prev = cur
-	}
-
-	return totalSent, totalRecv
-}
-
 // WebUserStats GET /api/web/user_stats?user_id=1&days=7
 //
 // 用户详情弹窗里的分析汇总。1 天按小时分桶，其余按天分桶：
-//   - sent / recv：derp-traffic 当天累计的区间差值（字节）
 //   - logins：log 表里「登录成功」的次数
 //   - nodes：节点按注册时间累加的节点数
 func (h *Headscale) WebUserStats(w http.ResponseWriter, r *http.Request) {
@@ -1637,8 +1570,7 @@ func (h *Headscale) WebUserStats(w http.ResponseWriter, r *http.Request) {
 		days = 7
 	}
 
-	user, err := h.state.GetUserByID(types.UserID(uid))
-	if err != nil {
+	if _, err := h.state.GetUserByID(types.UserID(uid)); err != nil {
 		webJSON(w, http.StatusOK, map[string]any{"code": 1, "msg": "用户不存在", "data": nil})
 
 		return
@@ -1679,43 +1611,6 @@ func (h *Headscale) WebUserStats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	sent := make([]float64, n)
-	recv := make([]float64, n)
-
-	if hourly {
-		lines := readUserTrafficDay(derpTrafficDir + "/" + now.Format("2006-01-02") + ".jsonl")
-
-		prev := derpPair{}
-		for i, l := range lines {
-			cur := parseTrafficPair(l.Users[user.Name])
-
-			if i > 0 {
-				var ds, dr uint64
-				if cur.Sent >= prev.Sent {
-					ds = cur.Sent - prev.Sent
-				}
-				if cur.Recv >= prev.Recv {
-					dr = cur.Recv - prev.Recv
-				}
-
-				if hour := time.Unix(l.TS, 0).Local().Hour(); hour >= 0 && hour < n {
-					sent[hour] += float64(ds)
-					recv[hour] += float64(dr)
-				}
-			}
-
-			prev = cur
-		}
-	} else {
-		for i := 0; i < n; i++ {
-			d := base.AddDate(0, 0, i-(n-1))
-			lines := readUserTrafficDay(derpTrafficDir + "/" + d.Format("2006-01-02") + ".jsonl")
-			ds, dr := userTrafficTotal(lines, user.Name)
-			sent[i] = float64(ds)
-			recv[i] = float64(dr)
-		}
-	}
-
 	logins := make([]int, n)
 
 	if times, err := h.state.UserLoginTimes(types.UserID(uid)); err == nil {
@@ -1752,23 +1647,16 @@ func (h *Headscale) WebUserStats(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	totalSent, totalRecv, totalLogins := 0.0, 0.0, 0
-
+	totalLogins := 0
 	for i := 0; i < n; i++ {
-		totalSent += sent[i]
-		totalRecv += recv[i]
 		totalLogins += logins[i]
 	}
 
 	webJSON(w, http.StatusOK, map[string]any{"code": 0, "data": map[string]any{
 		"labels": labels,
-		"sent":   sent,
-		"recv":   recv,
 		"logins": logins,
 		"nodes":  nodes,
 		"total": map[string]any{
-			"sent":   totalSent,
-			"recv":   totalRecv,
 			"logins": totalLogins,
 			"nodes":  len(created),
 		},

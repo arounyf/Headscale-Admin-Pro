@@ -757,8 +757,6 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Get("/api/web/logs", h.WebLogs)
 	r.Get("/api/web/sysinfo", h.WebSysInfo)
 	r.Get("/api/web/settings", h.WebSettings)
-	r.Get("/api/web/derp_traffic", h.WebDerpTraffic)
-	r.Get("/api/web/derp_live", h.WebDerpLive)
 	r.Get("/api/web/net_live", h.WebNetLive)
 	r.Get("/api/web/net_traffic", h.WebNetTraffic)
 	r.Get("/api/web/user_stats", h.WebUserStats)
@@ -825,9 +823,6 @@ func (h *Headscale) Serve() error {
 	if err := ensurePanelSettings(); err != nil {
 		log.Warn().Err(err).Msg("initialising panel settings failed")
 	}
-
-	// DERP 历史采样（每分钟一行，用户详情里的流量分析用）
-	go h.DerpHistoryLoop()
 
 	// 服务器网卡历史采样（每分钟一行，仪表盘的历史流量图用）
 	go h.NetHistoryLoop()

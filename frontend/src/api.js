@@ -41,8 +41,6 @@ export default {
   // 概览
   initData: () => http.get('/api/user/init_data'),
   usage: () => http.get('/api/web/usage'),
-  derpTraffic: (range) => http.get('/api/web/derp_traffic', { params: { range } }),
-  derpLive: () => http.get('/api/web/derp_live'),
   netTraffic: (range) => http.get('/api/web/net_traffic', { params: { range } }),
   netLive: () => http.get('/api/web/net_live'),
   userStats: (user_id, days) => http.get('/api/web/user_stats', { params: { user_id, days } }),

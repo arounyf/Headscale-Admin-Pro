@@ -126,7 +126,7 @@
       <div class="analysis-head">
         <div>
           <span class="analysis-title">{{ t('分析汇总', 'Analytics') }}</span>
-          <span class="analysis-sub">{{ t('创建节点 / 流量 / 登录次数', 'Created nodes / traffic / logins') }}</span>
+          <span class="analysis-sub">{{ t('创建节点 / 登录次数', 'Created nodes / logins') }}</span>
         </div>
         <el-radio-group v-model="statDays" size="small" @change="loadStats">
           <el-radio-button :value="1">{{ t('1 天', '1 day') }}</el-radio-button>
@@ -139,7 +139,6 @@
 
       <div class="stat-chips">
         <div class="stat-chip"><span>{{ t('创建节点', 'Created nodes') }}</span><b>{{ stats.total.nodes }}</b></div>
-        <div class="stat-chip"><span>{{ t('流量合计', 'Total traffic') }}</span><b>{{ fmtBytes(stats.total.sent + stats.total.recv) }}</b></div>
         <div class="stat-chip"><span>{{ t('登录次数', 'Logins') }}</span><b>{{ stats.total.logins }}</b></div>
       </div>
 
@@ -285,19 +284,10 @@ let userChart = null
 let statsSeq = 0
 
 const emptyStats = () => ({
-  labels: [], sent: [], recv: [], logins: [], nodes: [],
-  total: { sent: 0, recv: 0, logins: 0, nodes: 0 },
+  labels: [], logins: [], nodes: [],
+  total: { logins: 0, nodes: 0 },
 })
 const stats = ref(emptyStats())
-
-function fmtBytes(n) {
-  n = Number(n) || 0
-  if (!n) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
-  return (i === 0 ? n : n.toFixed(2)) + ' ' + units[i]
-}
 
 function isExpired(iso) {
   return iso && new Date(iso).getTime() < Date.now()
@@ -411,13 +401,13 @@ function renderStatsChart() {
   const unitNodes = t(' 个', '')
 
   userChart.setOption({
-    color: ['#5d87ff', '#38c0fc', '#10b981', '#f59e0b'],
+    color: ['#10b981', '#5d87ff'],
     animationDuration: 500,
     tooltip: {
       trigger: 'axis',
       formatter: (ps) => {
         return ps[0].axisValue + ps.map((p) => {
-          const v = p.seriesIndex < 2 ? fmtBytes(p.value) : p.value + (p.seriesIndex === 2 ? unitLogins : unitNodes)
+          const v = p.value + (p.seriesIndex === 0 ? unitLogins : unitNodes)
           return `<br/>${p.marker}${p.seriesName}${sep}${v}`
         }).join('')
       },
@@ -432,28 +422,17 @@ function renderStatsChart() {
       axisTick: { show: false },
       axisLabel: { color: axisColor, hideOverlap: true },
     },
-    yAxis: [
-      {
-        type: 'value',
-        name: t('流量', 'Traffic'),
-        nameTextStyle: { color: axisColor },
-        axisLabel: { color: axisColor, formatter: (v) => fmtBytes(v) },
-        splitLine: { lineStyle: { color: splitColor } },
-      },
-      {
-        type: 'value',
-        name: t('数量', 'Count'),
-        minInterval: 1,
-        nameTextStyle: { color: axisColor },
-        axisLabel: { color: axisColor },
-        splitLine: { show: false },
-      },
-    ],
+    yAxis: {
+      type: 'value',
+      name: t('数量', 'Count'),
+      minInterval: 1,
+      nameTextStyle: { color: axisColor },
+      axisLabel: { color: axisColor },
+      splitLine: { lineStyle: { color: splitColor } },
+    },
     series: [
-      { name: t('发送', 'Sent'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.sent },
-      { name: t('接收', 'Received'), type: 'line', smooth: 0.3, showSymbol: false, areaStyle: { opacity: 0.12 }, data: d.recv },
-      { name: t('登录次数', 'Logins'), type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, data: d.logins },
-      { name: t('创建节点', 'Created nodes'), type: 'line', yAxisIndex: 1, smooth: 0.3, showSymbol: false, lineStyle: { width: 2 }, data: d.nodes },
+      { name: t('登录次数', 'Logins'), type: 'line', smooth: 0.3, showSymbol: false, data: d.logins },
+      { name: t('创建节点', 'Created nodes'), type: 'line', smooth: 0.3, showSymbol: false, lineStyle: { width: 2 }, data: d.nodes },
     ],
   }, true)
 }
