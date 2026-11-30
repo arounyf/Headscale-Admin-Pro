@@ -883,6 +883,30 @@ html.dark ::-webkit-scrollbar-track { background: transparent; }
 
 
 /* ===== 整套 UI 主题 ===== */
+
+/* 默认主题偏淡：材质和光晕都收一档，接近极简的白底观感，只保留一点主色 */
+html[data-ui='default'] {
+  --surface-top: color-mix(in srgb, var(--surface) 96%, var(--primary));
+  --surface-bottom: color-mix(in srgb, var(--surface) 98%, var(--bg));
+  --raise-shadow:
+    inset 0 1px 0 var(--raise-hi),
+    0 1px 2px var(--raise-lo),
+    0 14px 28px -20px rgba(var(--primary-rgb), 0.10),
+    0 18px 40px -34px var(--ambient);
+  --table-head-bg: linear-gradient(180deg, rgba(var(--primary-rgb), 0.02), rgba(var(--primary-rgb), 0.045));
+  --bg-glow-a: rgba(var(--primary-rgb), 0.07);
+  --bg-glow-b: rgba(var(--accent-2-rgb), 0.05);
+  --bg-glow-c: rgba(var(--primary-rgb), 0.035);
+  --bg-dot: rgba(var(--primary-rgb), 0.035);
+}
+html[data-ui='default'] .nav-item.active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary) 10%, var(--surface)),
+    color-mix(in srgb, var(--primary) 4%, var(--surface))
+  );
+}
+
 html[data-ui='eye'] {
   --bg: #e8f1e8;
   --surface: #f7fbf7;
