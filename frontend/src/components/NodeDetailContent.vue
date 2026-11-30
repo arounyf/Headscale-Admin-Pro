@@ -249,7 +249,7 @@ watch(() => props.nodeId, () => {
 </script>
 
 <style scoped>
-.name-card { display: flex; align-items: center; gap: 12px; padding: 4px 0 16px; border-bottom: 1px solid var(--border); }
+.name-card { display: flex; align-items: center; gap: 12px; padding: 4px 0 10px; }
 .ico { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; color: var(--text); flex: none; }
 .device-main { min-width: 0; }
 .device-name { font-size: 16px; font-weight: 650; word-break: break-all; }
