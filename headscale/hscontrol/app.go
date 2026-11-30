@@ -759,6 +759,8 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Get("/api/web/settings", h.WebSettings)
 	r.Get("/api/web/derp_traffic", h.WebDerpTraffic)
 	r.Get("/api/web/derp_live", h.WebDerpLive)
+	r.Get("/api/web/net_live", h.WebNetLive)
+	r.Get("/api/web/net_traffic", h.WebNetTraffic)
 	r.Get("/api/web/user_stats", h.WebUserStats)
 
 	// 面板（Flask）页面的兼容接口
@@ -824,11 +826,14 @@ func (h *Headscale) Serve() error {
 		log.Warn().Err(err).Msg("initialising panel settings failed")
 	}
 
-	// DERP 历史采样（每分钟一行，趋势图用）
+	// DERP 历史采样（每分钟一行，用户详情里的流量分析用）
 	go h.DerpHistoryLoop()
 
-	// DERP 实时速率采样（每 2 秒一次，仪表盘的实时流量图用）
-	go h.DerpLiveLoop()
+	// 服务器网卡历史采样（每分钟一行，仪表盘的历史流量图用）
+	go h.NetHistoryLoop()
+
+	// 服务器网卡实时速率采样（每 2 秒一次，仪表盘的实时流量图用）
+	go h.NetLiveLoop()
 
 	capver.CanOldCodeBeCleanedUp()
 

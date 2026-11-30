@@ -2431,6 +2431,7 @@ var panelSettingsKeys = []string{
 	"DEFAULT_NODE_COUNT", "OPEN_USER_REG", "DEFAULT_REG_DAYS",
 	"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM",
 	"SMTP_FROM_NAME", "SMTP_SSL", "EMAIL_VERIFY_REG", "IP_LOG_ENABLED",
+	"MONITOR_IFACE",
 }
 
 // 日志里用的中文名；没列到的键原样输出。
@@ -2448,6 +2449,7 @@ var panelSettingLabels = map[string]string{
 	"SMTP_SSL":           "SMTP 加密方式",
 	"EMAIL_VERIFY_REG":   "邮箱验证注册",
 	"IP_LOG_ENABLED":     "记录登录 IP",
+	"MONITOR_IFACE":      "流量网卡",
 }
 
 func panelSettingLabel(key string) string {
@@ -2490,6 +2492,7 @@ func panelSettingsDefaults() map[string]string {
 		"DEFAULT_REG_DAYS":   "7",
 		"EMAIL_VERIFY_REG":   "off",
 		"IP_LOG_ENABLED":     "on",
+		"MONITOR_IFACE":      "",
 		"OPEN_USER_REG":      "on",
 	}
 }
@@ -2542,6 +2545,8 @@ func (h *Headscale) PanelSettings(w http.ResponseWriter, r *http.Request) {
 		"openUserReg":      settings["OPEN_USER_REG"] == "on",
 		"userMode":         ctx.userMode,
 		"ipLogEnabled":     panelIPLogEnabled(),
+		"monitorIface":     settings["MONITOR_IFACE"],
+		"netInterfaces":    panelNetInterfaces(),
 		"emailVerifyReg":   settings["EMAIL_VERIFY_REG"] == "on",
 		"smtpHost":         settings["SMTP_HOST"],
 		"smtpPort":         settings["SMTP_PORT"],

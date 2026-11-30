@@ -38,6 +38,13 @@
               <el-switch v-model="form.ipLogEnabled" @change="(v) => saveField({ IP_LOG_ENABLED: onoff(v) })" />
               <div class="tip">{{ t('开启后登录、注册、找回密码的面板日志会记录来源 IP，不再查询归属地', 'When enabled, panel logs for sign-in, sign-up and password recovery record the source IP instead of looking up its location') }}</div>
             </el-form-item>
+            <el-form-item :label="t('流量网卡', 'Traffic interface')">
+              <el-select v-model="form.monitorIface" clearable style="width: 260px" :placeholder="t('自动（默认路由网卡）', 'Auto (default route)')" @change="(v) => saveField({ MONITOR_IFACE: v || '' })">
+                <el-option :label="t('自动（默认路由网卡）', 'Auto (default route)')" value="" />
+                <el-option v-for="n in form.netInterfaces" :key="n.name" :label="n.name + (n.up ? '' : t('（未启用）', ' (down)'))" :value="n.name" />
+              </el-select>
+              <div class="tip">{{ t('仪表盘的实时/历史流量统计这张网卡；留空按默认路由自动选择', 'The dashboard live/history charts monitor this interface; empty follows the default route') }}</div>
+            </el-form-item>
           </el-form>
         </el-tab-pane>
 
@@ -151,6 +158,8 @@ const form = ref({
   openUserReg: false,
   userMode: false,
   ipLogEnabled: true,
+  monitorIface: '',
+  netInterfaces: [],
   magicDns: true,
   baseDomain: '',
   nameserversText: '',
@@ -179,6 +188,8 @@ async function load() {
     openUserReg: !!d.openUserReg,
     userMode: !!d.userMode,
     ipLogEnabled: d.ipLogEnabled !== false,
+    monitorIface: d.monitorIface || '',
+    netInterfaces: d.netInterfaces || [],
     magicDns: !!d.magicDns,
     baseDomain: d.baseDomain || '',
     nameserversText: (d.nameservers || []).join('\n'),
