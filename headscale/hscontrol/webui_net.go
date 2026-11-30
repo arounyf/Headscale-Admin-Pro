@@ -378,6 +378,7 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	agg := map[int64]*bucketAcc{}
+	var totalSent, totalRecv uint64
 
 	for i := 1; i < len(points); i++ {
 		dt := points[i].TS - points[i-1].TS
@@ -392,6 +393,9 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 		if points[i].Rx > points[i-1].Rx {
 			dr = points[i].Rx - points[i-1].Rx
 		}
+
+		totalSent += ds
+		totalRecv += dr
 
 		b := points[i].TS / int64(spec.bucket.Seconds()) * int64(spec.bucket.Seconds())
 		acc := agg[b]
@@ -438,6 +442,8 @@ func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
 		"recv":       recv,
 		"sent_speed": curSent,
 		"recv_speed": curRecv,
+		"total_sent": totalSent,
+		"total_recv": totalRecv,
 		"iface":      iface,
 		"available":  len(labels) > 1,
 	}})

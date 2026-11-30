@@ -53,8 +53,8 @@
           </div>
         </div>
         <div class="traffic-legend">
-          <span><i class="dot" style="background: #5d87ff"></i>{{ t('发送', 'Sent') }} <b style="color: #5d87ff">{{ fmtSpeed(live.sent_speed) }}</b></span>
-          <span><i class="dot" style="background: #38c0fc"></i>{{ t('接收', 'Received') }} <b style="color: #38c0fc">{{ fmtSpeed(live.recv_speed) }}</b></span>
+          <span><i class="dot" style="background: #5d87ff"></i>{{ liveRange === '3m' ? t('发送', 'Sent') : t('累计发送', 'Total sent') }} <b style="color: #5d87ff">{{ liveRange === '3m' ? fmtSpeed(live.sent_speed) : fmtBytes(live.total_sent) }}</b></span>
+          <span><i class="dot" style="background: #38c0fc"></i>{{ liveRange === '3m' ? t('接收', 'Received') : t('累计接收', 'Total received') }} <b style="color: #38c0fc">{{ liveRange === '3m' ? fmtSpeed(live.recv_speed) : fmtBytes(live.total_recv) }}</b></span>
           <span class="legend-note">{{ liveRange === '3m' ? t('最近 3 分钟 · 每 2 秒刷新', 'Last 3 minutes · refreshed every 2s') : t('按每分钟采样 · 每分钟刷新', 'Sampled every minute · refreshed every minute') }}</span>
         </div>
         <div class="chart-wrap">
@@ -128,7 +128,7 @@ const panelVersion = __PANEL_VERSION__
 const stats = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0, created_at: '', expire: '' })
 const shown = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0 })
 const sys = ref({ cpu_usage: 0, memory_usage_percent: 0 })
-const live = ref({ sent_speed: 0, recv_speed: 0, iface: '' })
+const live = ref({ sent_speed: 0, recv_speed: 0, total_sent: 0, total_recv: 0, iface: '' })
 const liveRange = ref('3m')
 const emptyTraffic = ref(false)
 const countdownText = ref('-')
@@ -210,6 +210,8 @@ async function loadLive() {
       live.value = {
         sent_speed: Number(data.sent_speed) || 0,
         recv_speed: Number(data.recv_speed) || 0,
+        total_sent: Number(data.total_sent) || 0,
+        total_recv: Number(data.total_recv) || 0,
         iface: data.iface || '',
       }
     }
