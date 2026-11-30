@@ -41,7 +41,6 @@ export default {
   // 概览
   initData: () => http.get('/api/user/init_data'),
   usage: () => http.get('/api/web/usage'),
-  netTraffic: (range) => http.get('/api/web/net_traffic', { params: { range } }),
   netLive: () => http.get('/api/web/net_live'),
   userStats: (user_id, days) => http.get('/api/web/user_stats', { params: { user_id, days } }),
   sysInfo: () => http.get('/api/system/info'),

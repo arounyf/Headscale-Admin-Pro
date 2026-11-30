@@ -758,7 +758,6 @@ func (h *Headscale) createRouter(grpcMux *grpcRuntime.ServeMux) *chi.Mux {
 	r.Get("/api/web/sysinfo", h.WebSysInfo)
 	r.Get("/api/web/settings", h.WebSettings)
 	r.Get("/api/web/net_live", h.WebNetLive)
-	r.Get("/api/web/net_traffic", h.WebNetTraffic)
 	r.Get("/api/web/user_stats", h.WebUserStats)
 
 	// 面板（Flask）页面的兼容接口
@@ -823,9 +822,6 @@ func (h *Headscale) Serve() error {
 	if err := ensurePanelSettings(); err != nil {
 		log.Warn().Err(err).Msg("initialising panel settings failed")
 	}
-
-	// 服务器网卡历史采样（每分钟一行，仪表盘的历史流量图用）
-	go h.NetHistoryLoop()
 
 	// 服务器网卡实时速率采样（每 2 秒一次，仪表盘的实时流量图用）
 	go h.NetLiveLoop()

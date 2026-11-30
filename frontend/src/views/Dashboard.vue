@@ -99,34 +99,6 @@
       </div>
     </div>
 
-    <div class="page-card" style="margin-top: 16px">
-      <div class="page-header">
-        <div>
-          <span class="page-title">{{ t('历史流量', 'Traffic history') }}</span>
-          <div class="page-sub">
-            {{ history.iface ? t('网卡 {iface} · 每分钟采样', 'Interface {iface} · sampled every minute', { iface: history.iface }) : t('每分钟采样服务器网卡流量', 'Server NIC traffic, sampled every minute') }}
-          </div>
-        </div>
-        <el-radio-group v-model="historyRange" size="small" @change="loadHistory">
-          <el-radio-button value="1h">{{ t('1 小时', '1 hour') }}</el-radio-button>
-          <el-radio-button value="24h">{{ t('24 小时', '24 hours') }}</el-radio-button>
-          <el-radio-button value="7d">{{ t('7 天', '7 days') }}</el-radio-button>
-          <el-radio-button value="30d">{{ t('30 天', '30 days') }}</el-radio-button>
-        </el-radio-group>
-      </div>
-      <div class="traffic-legend">
-        <span><i class="dot" style="background: #5d87ff"></i>{{ t('发送', 'Sent') }}</span>
-        <span><i class="dot" style="background: #38c0fc"></i>{{ t('接收', 'Received') }}</span>
-        <span class="legend-note">{{ t('相邻采样差值计算平均速率', 'Average rate from adjacent samples') }}</span>
-      </div>
-      <div class="chart-wrap">
-        <div ref="historyEl" style="height: 260px"></div>
-        <div v-if="emptyHistory" class="chart-empty">
-          <el-empty :description="t('还没有足够的历史采样，等几分钟再看', 'Not enough history samples yet; check back in a few minutes')" :image-size="70" />
-        </div>
-      </div>
-    </div>
-
   </div>
 </template>
 
@@ -150,19 +122,13 @@ const shown = ref({ user_count: 0, node_count: 0, route_count: 0, key_count: 0 }
 const sys = ref({ cpu_usage: 0, memory_usage_percent: 0 })
 const live = ref({ sent_speed: 0, recv_speed: 0, iface: '' })
 const emptyTraffic = ref(false)
-const history = ref({ iface: '' })
-const historyRange = ref('24h')
-const emptyHistory = ref(false)
 const countdownText = ref('-')
 const headscaleVersion = ref('')
 const runtimeEnv = ref('')
 
 const chartEl = ref(null)
-const historyEl = ref(null)
 let chart = null
-let historyChart = null
 let timer = null
-let historyTimer = null
 let trafficTimer = null
 
 function fmtBytes(n) {
@@ -296,72 +262,8 @@ async function loadLive() {
   }
 }
 
-async function loadHistory() {
-  try {
-    const res = await api.netTraffic(historyRange.value)
-    const data = res && res.data
-    const hasData = ok(res) && data && data.labels && data.labels.length
-
-    emptyHistory.value = !hasData
-    if (data && data.iface) history.value.iface = data.iface
-
-    await nextTick()
-
-    if (!historyChart && historyEl.value) historyChart = echarts.init(historyEl.value)
-    if (!historyChart) return
-
-    if (!hasData) {
-      historyChart.clear()
-      return
-    }
-
-    const axisColor = theme.dark ? '#79859a' : '#909399'
-    const lineColor = theme.dark ? '#2b3646' : '#e4e7ed'
-    const splitColor = theme.dark ? '#232c3a' : '#f0f2f5'
-
-    historyChart.setOption({
-      color: ['#5d87ff', '#38c0fc'],
-      animationDuration: 300,
-      tooltip: { trigger: 'axis', valueFormatter: (v) => fmtSpeed(v) },
-      grid: { left: 62, right: 66, top: 34, bottom: 30 },
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: data.labels,
-        axisLine: { lineStyle: { color: lineColor } },
-        axisTick: { show: false },
-        axisLabel: { color: axisColor, hideOverlap: true },
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: t('接收 B/s', 'Received B/s'),
-          position: 'left',
-          nameTextStyle: { color: axisColor, padding: [0, 0, 4, 0] },
-          axisLabel: { formatter: (v) => fmtBytes(v), color: axisColor },
-          splitLine: { lineStyle: { color: splitColor } },
-        },
-        {
-          type: 'value',
-          name: t('发送 B/s', 'Sent B/s'),
-          position: 'right',
-          nameTextStyle: { color: axisColor, padding: [0, 0, 4, 0] },
-          axisLabel: { formatter: (v) => fmtBytes(v), color: axisColor },
-          splitLine: { show: false },
-        },
-      ],
-      series: [
-        { name: t('发送', 'Sent'), type: 'line', yAxisIndex: 1, smooth: 0.25, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.sent },
-        { name: t('接收', 'Received'), type: 'line', yAxisIndex: 0, smooth: 0.25, showSymbol: false, areaStyle: { opacity: 0.14 }, data: data.recv },
-      ],
-    }, { replaceMerge: ['series', 'yAxis'] })
-  } catch (e) {
-    // 重启过程中接口会短暂失败，保留上一次的图
-  }
-}
-
-watch(() => theme.dark, () => { loadLive(); loadHistory() })
-watch(() => isEn.value, () => { loadLive(); loadHistory() })
+watch(() => theme.dark, () => loadLive())
+watch(() => isEn.value, () => loadLive())
 
 function updateCountdown() {
   const iso = stats.value.expire_iso
@@ -377,24 +279,20 @@ function updateCountdown() {
 
 function resize() {
   chart && chart.resize()
-  historyChart && historyChart.resize()
 }
 
 onMounted(async () => {
-  await Promise.all([loadStats(), loadSys(), loadLive(), loadHistory()])
+  await Promise.all([loadStats(), loadSys(), loadLive()])
   timer = setInterval(() => { loadSys(); updateCountdown() }, 3000)
   trafficTimer = setInterval(() => { if (document.visibilityState === 'visible') loadLive() }, 2000)
-  historyTimer = setInterval(() => { if (document.visibilityState === 'visible') loadHistory() }, 60000)
   window.addEventListener('resize', resize)
 })
 
 onBeforeUnmount(() => {
   clearInterval(timer)
-  clearInterval(historyTimer)
   clearInterval(trafficTimer)
   window.removeEventListener('resize', resize)
   chart && chart.dispose()
-  historyChart && historyChart.dispose()
 })
 </script>
 

@@ -1,8 +1,6 @@
 package hscontrol
 
 import (
-	"bufio"
-	"encoding/json"
 	"math"
 	"net"
 	"net/http"
@@ -14,14 +12,13 @@ import (
 	"time"
 )
 
-// 服务器网卡流量统计。
+// 服务器网卡实时流量统计。
 //
-// 和 DERP 流量不同，这里统计的是面向前端的宿主机网卡（host network 下就是
-// 实体网卡）。实时图每 2 秒采一次 /proc/net/dev，历史图每分钟落一行累计值。
-// 网卡在「设置 → 基础设置 → 流量网卡」里选择，留空表示按默认路由自动选。
+// 统计的是面向前端的宿主机网卡（host network 下就是实体网卡），每 2 秒采一次
+// /proc/net/dev。网卡在「设置 → 基础设置 → 流量网卡」里选择，留空表示按默认
+// 路由自动选。
 
 const (
-	netHistoryPath  = "/var/lib/headscale/net-history.jsonl"
 	netLiveInterval = 2 * time.Second
 	netLiveWindow   = 3 * time.Minute
 )
@@ -249,186 +246,5 @@ func (h *Headscale) WebNetLive(w http.ResponseWriter, r *http.Request) {
 		"recv_speed": curRecv,
 		"iface":      iface,
 		"available":  len(labels) > 1,
-	}})
-}
-
-// ---------- 历史流量 ----------
-
-type netHistorySample struct {
-	TS    int64  `json:"ts"`
-	Iface string `json:"iface"`
-	Rx    uint64 `json:"rx"`
-	Tx    uint64 `json:"tx"`
-}
-
-// NetHistoryLoop 每分钟落一行网卡累计值，供历史趋势图使用。
-func (h *Headscale) NetHistoryLoop() {
-	// 先落一个基线，重启后第一分钟就有可用的差值，不用等两次采样。
-	h.recordNetHistory()
-
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-
-	for range ticker.C {
-		h.recordNetHistory()
-	}
-}
-
-func (h *Headscale) recordNetHistory() {
-	iface := panelMonitorIface()
-	c, ok := panelNetDevCounters()[iface]
-	if iface == "" || !ok {
-		return
-	}
-
-	line, err := json.Marshal(netHistorySample{
-		TS:    time.Now().Unix(),
-		Iface: iface,
-		Rx:    c.Rx,
-		Tx:    c.Tx,
-	})
-	if err != nil {
-		return
-	}
-
-	f, err := os.OpenFile(netHistoryPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
-	}
-
-	_, _ = f.Write(append(line, '\n'))
-	_ = f.Close()
-
-	trimNetHistory(time.Now())
-}
-
-// trimNetHistory 文件超过 5MB 时只保留最近 35 天，避免长期运行无限增长。
-func trimNetHistory(now time.Time) {
-	info, err := os.Stat(netHistoryPath)
-	if err != nil || info.Size() < 5<<20 {
-		return
-	}
-
-	f, err := os.Open(netHistoryPath)
-	if err != nil {
-		return
-	}
-
-	cutoff := now.Add(-35 * 24 * time.Hour).Unix()
-	var keep [][]byte
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		var p netHistorySample
-		if json.Unmarshal(scanner.Bytes(), &p) == nil && p.TS >= cutoff {
-			keep = append(keep, append([]byte(nil), scanner.Bytes()...))
-		}
-	}
-	_ = f.Close()
-
-	tmp := netHistoryPath + ".tmp"
-
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
-	if err != nil {
-		return
-	}
-
-	for _, line := range keep {
-		_, _ = out.Write(append(line, '\n'))
-	}
-	_ = out.Close()
-
-	_ = os.Rename(tmp, netHistoryPath)
-}
-
-// WebNetTraffic GET /api/web/net_traffic?range=24h
-func (h *Headscale) WebNetTraffic(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.webRequireManager(w, r); !ok {
-		return
-	}
-
-	spec, ok := derpRanges[r.URL.Query().Get("range")]
-	if !ok {
-		spec = derpRanges["24h"]
-	}
-
-	now := time.Now()
-	start := now.Add(-spec.window).Unix()
-	iface := panelMonitorIface()
-
-	var points []netHistorySample
-
-	if f, err := os.Open(netHistoryPath); err == nil {
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			var p netHistorySample
-			if err := json.Unmarshal(scanner.Bytes(), &p); err == nil &&
-				p.TS >= start && p.Iface == iface {
-				points = append(points, p)
-			}
-		}
-		_ = f.Close()
-	}
-
-	type bucketAcc struct {
-		sent, recv float64
-		n          int
-	}
-
-	agg := map[int64]*bucketAcc{}
-
-	for i := 1; i < len(points); i++ {
-		dt := points[i].TS - points[i-1].TS
-		if dt <= 0 {
-			continue
-		}
-
-		var ds, dr uint64
-		if points[i].Tx > points[i-1].Tx {
-			ds = points[i].Tx - points[i-1].Tx
-		}
-		if points[i].Rx > points[i-1].Rx {
-			dr = points[i].Rx - points[i-1].Rx
-		}
-
-		b := points[i].TS / int64(spec.bucket.Seconds()) * int64(spec.bucket.Seconds())
-		acc := agg[b]
-		if acc == nil {
-			acc = &bucketAcc{}
-			agg[b] = acc
-		}
-		acc.sent += float64(ds) / float64(dt)
-		acc.recv += float64(dr) / float64(dt)
-		acc.n++
-	}
-
-	keys := make([]int64, 0, len(agg))
-	for k := range agg {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
-
-	layout := "15:04"
-	if spec.window > 24*time.Hour {
-		layout = "01-02 15:04"
-	}
-
-	labels := make([]string, 0, len(keys))
-	sent := make([]float64, 0, len(keys))
-	recv := make([]float64, 0, len(keys))
-
-	for _, k := range keys {
-		acc := agg[k]
-		labels = append(labels, time.Unix(k, 0).Format(layout))
-		sent = append(sent, math.Round(acc.sent/float64(acc.n)*10)/10)
-		recv = append(recv, math.Round(acc.recv/float64(acc.n)*10)/10)
-	}
-
-	webJSON(w, http.StatusOK, map[string]any{"code": 0, "data": map[string]any{
-		"labels":    labels,
-		"sent":      sent,
-		"recv":      recv,
-		"iface":     iface,
-		"available": len(points) > 1,
 	}})
 }
