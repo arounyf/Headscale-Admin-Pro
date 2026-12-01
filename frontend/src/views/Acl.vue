@@ -152,7 +152,7 @@ const darkHighlight = HighlightStyle.define([
 ])
 
 const lightEditorTheme = EditorView.theme({
-  '&': { backgroundColor: '#ffffff', color: '#2f3542', fontSize: '13px', height: '100%' },
+  '&': { backgroundColor: '#ffffff', color: '#2f3542', fontSize: '13px', height: '100%', position: 'relative', zIndex: '0' },
   '.cm-scroller': { fontFamily: 'Menlo, Monaco, Consolas, "Liberation Mono", monospace', lineHeight: '1.65' },
   '.cm-content': { padding: '14px 0', caretColor: '#5d87ff' },
   '.cm-gutters': {
@@ -163,11 +163,12 @@ const lightEditorTheme = EditorView.theme({
   },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 16px' },
   '.cm-activeLineGutter': { backgroundColor: '#eef3ff', color: '#5d87ff' },
-  '.cm-activeLine': { backgroundColor: '#f7f9ff' },
+  // 当前行底色必须半透明：它画在选区图层之上，不透明会把同一行里的选区盖掉
+  '.cm-activeLine': { backgroundColor: 'rgba(93, 135, 255, 0.06)' },
   '&.cm-focused': { outline: 'none' },
   '&.cm-focused .cm-cursor': { borderLeftColor: '#5d87ff' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-    backgroundColor: '#dfe8ff !important',
+    backgroundColor: 'rgba(93, 135, 255, 0.32) !important',
   },
   '.cm-foldPlaceholder': { backgroundColor: '#eef3ff', border: 'none', color: '#5d87ff' },
   '.cm-tooltip': { border: '1px solid #ebeef5', borderRadius: '8px', boxShadow: '0 6px 24px rgba(0,21,41,.08)' },
@@ -175,7 +176,7 @@ const lightEditorTheme = EditorView.theme({
 }, { dark: false })
 
 const darkEditorTheme = EditorView.theme({
-  '&': { backgroundColor: '#151b26', color: '#c8d2e3', fontSize: '13px', height: '100%' },
+  '&': { backgroundColor: '#151b26', color: '#c8d2e3', fontSize: '13px', height: '100%', position: 'relative', zIndex: '0' },
   '.cm-scroller': { fontFamily: 'Menlo, Monaco, Consolas, "Liberation Mono", monospace', lineHeight: '1.65' },
   '.cm-content': { padding: '14px 0', caretColor: '#7ea2ff' },
   '.cm-gutters': {
@@ -186,11 +187,11 @@ const darkEditorTheme = EditorView.theme({
   },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 16px' },
   '.cm-activeLineGutter': { backgroundColor: '#202b3d', color: '#8fb0ff' },
-  '.cm-activeLine': { backgroundColor: '#1a2230' },
+  '.cm-activeLine': { backgroundColor: 'rgba(126, 162, 255, 0.08)' },
   '&.cm-focused': { outline: 'none' },
   '&.cm-focused .cm-cursor': { borderLeftColor: '#7ea2ff' },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-    backgroundColor: 'rgba(93,135,255,.25) !important',
+    backgroundColor: 'rgba(93, 135, 255, 0.5) !important',
   },
   '.cm-foldPlaceholder': { backgroundColor: '#202b3d', border: 'none', color: '#8fb0ff' },
   '.cm-tooltip': { border: '1px solid #2b3646', borderRadius: '8px', backgroundColor: '#1a2230', color: '#c8d2e3', boxShadow: '0 6px 24px rgba(0,0,0,.4)' },
