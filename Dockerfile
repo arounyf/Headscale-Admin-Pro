@@ -6,9 +6,14 @@
 # 直接 400，而且报的是 protojson 的 unknown field，看不出是版本没对齐。
 #
 # 这棵子树怎么来的、上游怎么同步，见 headscale/MERGING-UPSTREAM.md。
-FROM golang:1.27.3 AS hs-builder
+# 多架构：构建阶段固定跑在构建机架构上，用 GOOS/GOARCH 交叉编译目标架构；
+# 只有最后的运行阶段取目标架构。这样 x86 上出 arm64 镜像不需要 QEMU 跑 Go。
+FROM --platform=$BUILDPLATFORM golang:1.27.3 AS hs-builder
 
 WORKDIR /src
+
+ARG TARGETOS
+ARG TARGETARCH
 
 # 先只拷依赖清单：Go 模块层和源码层分开缓存，改面板代码不会让这一层失效。
 # 镜像 tag 要 >= go.mod 的 go 指令（上游 v0.29.7 起是 1.27.3），否则构建时
@@ -43,7 +48,7 @@ COPY headscale/ ./
 #
 # CGO_ENABLED 必须和下面那次显式一致：编译缓存的键含编译环境，不一致就全落空，
 # 变成白编一遍。
-RUN CGO_ENABLED=0 go build -o /dev/null ./cmd/headscale
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -o /dev/null ./cmd/headscale
 
 # 二进制要报的 commit 和 build time。CI（.github/workflows/main.yml）从
 # github.sha 和构建那一刻取；直接 docker build 不传就是 unknown —— 构建上下文
@@ -75,13 +80,19 @@ RUN VERSION=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | hea
     && PKG=github.com/juanfont/headscale/hscontrol/types \
     && HS_VERSION="v$VERSION-hs" \
     && echo "headscale $HS_VERSION, commit $HS_COMMIT, built $HS_BUILD_TIME" \
-    && CGO_ENABLED=0 go build \
+    && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build \
         -ldflags="-s -w -X $PKG.Version=$HS_VERSION -X $PKG.Commit=$HS_COMMIT -X $PKG.BuildTime=$HS_BUILD_TIME" \
         -o /headscale ./cmd/headscale \
-    && /headscale version > /tmp/stamp \
-    && grep -qx "headscale version $HS_VERSION" /tmp/stamp \
-    && grep -qx "commit: $HS_COMMIT" /tmp/stamp \
-    && grep -qx "build time: $HS_BUILD_TIME" /tmp/stamp
+    && if [ "$TARGETARCH" = "$(go env GOHOSTARCH)" ]; then \
+         /headscale version > /tmp/stamp \
+         && grep -qx "headscale version $HS_VERSION" /tmp/stamp \
+         && grep -qx "commit: $HS_COMMIT" /tmp/stamp \
+         && grep -qx "build time: $HS_BUILD_TIME" /tmp/stamp; \
+       else \
+         grep -aq "$HS_VERSION" /headscale \
+         && grep -aq "$HS_COMMIT" /headscale \
+         && grep -aq "$HS_BUILD_TIME" /headscale; \
+       fi
 
 # 只用来把上面那个二进制原样取出来的空壳阶段，CI 挂在 Release 上：
 #
@@ -95,10 +106,11 @@ RUN VERSION=$(sed -nE 's/^## ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CHANGELOG.md | hea
 # **这一段必须留在最终的面板镜像阶段之前**：Dockerfile 的最后一个 FROM 就是
 # 默认构建目标，挪到文件末尾会让不带 --target 的 `docker build` 转去构建它。
 #
-# 导出的是 runner 的架构（CI 上是 linux/amd64），和镜像一致 —— 镜像本身也没做
-# 多架构。真要出多架构镜像时，这里得跟着改成每个平台各导一份。
+# 导出的是目标架构的二进制；多架构构建时每个平台各导一份。scratch 阶段里只有
+# 这一个文件，所以 type=local 导出的就是它一个，不会把整个 golang 基础镜像的
+# 文件系统拖出来。
 # 前端构建：Vue 3 + Element Plus，产物给运行阶段当内置前端
-FROM node:22-slim AS web-builder
+FROM --platform=$BUILDPLATFORM node:22-slim AS web-builder
 
 WORKDIR /web
 
