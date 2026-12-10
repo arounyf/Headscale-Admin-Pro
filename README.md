@@ -25,7 +25,7 @@ Headscale 进程，容器仅运行 `headscale serve`，8080 端口同时提供�
 ```shell
 mkdir ~/hs-admin
 cd ~/hs-admin
-wget https://gitee.com/arounyf/headscale-admin-pro/raw/main/docker-compose.yml
+wget https://github.com/arounyf/Headscale-Admin-Pro/raw/main/docker-compose.yml
 docker-compose up -d
 ```
 

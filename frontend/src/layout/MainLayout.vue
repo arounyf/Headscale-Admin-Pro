@@ -53,13 +53,6 @@
               </svg>
             </a>
           </el-tooltip>
-          <el-tooltip :content="t('Gitee 仓库', 'Gitee repository')" placement="bottom">
-            <a class="git-link gitee" href="https://gitee.com/arounyf/headscale-admin-pro" target="_blank" rel="noopener noreferrer" :aria-label="t('Gitee 仓库', 'Gitee repository')">
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
-                <path d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296Z"/>
-              </svg>
-            </a>
-          </el-tooltip>
           <el-tooltip :content="t(theme.dark ? '切换到日间模式' : '切换到夜间模式', theme.dark ? 'Switch to light mode' : 'Switch to dark mode')" placement="bottom">
             <el-icon class="icon-btn" @click="toggleTheme">
               <Sunny v-if="theme.dark" /><Moon v-else />
@@ -430,7 +423,6 @@ async function onUserCommand(cmd) {
   box-shadow: inset 0 1px 0 var(--raise-hi), 0 4px 10px -6px var(--ambient);
 }
 .git-link.github:hover { color: #24292f; }
-.git-link.gitee:hover { color: #c71d23; }
 .mode-toggle {
   display: flex;
   align-items: center;
